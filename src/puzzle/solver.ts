@@ -68,10 +68,16 @@ function turnsTo(from: Block, to: Block): number {
 }
 
 /**
+ * How deep the solver looks by default. Pushes are unlimited in play, but every level must
+ * have a solution this short, which keeps the check fast and the levels fair.
+ */
+export const SEARCH_DEPTH = 4;
+
+/**
  * Breadth-first search over push sequences, so the solution found uses the fewest pushes.
  * Returns null if the stairs cannot be reached within `maxPushes`.
  */
-export function solve(state: BoardState, maxPushes = state.pushesLeft, nodeLimit = 2_000_000): Solution | null {
+export function solve(state: BoardState, maxPushes = SEARCH_DEPTH, nodeLimit = 2_000_000): Solution | null {
   const { size } = state;
   const blockIndex = (kind: string) => {
     const e = state.entities.find((en) => en.kind === kind)!;

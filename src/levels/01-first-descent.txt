@@ -1,6 +1,5 @@
 name: The First Descent
 ; Test level found by a random search; real levels will be designed by hand.
-pushes: 2
 spare:
 #.#
 ..#

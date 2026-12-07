@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { applyPush, cloneState, pushLabel, rotateSpare } from '../src/puzzle/board';
 import { parseLevel } from '../src/puzzle/level';
-import { reachableArea, solve } from '../src/puzzle/solver';
+import { SEARCH_DEPTH, reachableArea, solve } from '../src/puzzle/solver';
 import { BLOCK } from '../src/puzzle/blocks';
 
 const dir = join(import.meta.dirname, '../src/levels');
@@ -13,9 +13,13 @@ const files = readdirSync(dir).filter((f) => f.endsWith('.txt'));
 describe.each(files)('level %s', (file) => {
   const level = parseLevel(readFileSync(join(dir, file), 'utf8'));
 
-  test('can be solved within its push limit', () => {
+  test(`can be solved in at most ${SEARCH_DEPTH} pushes`, () => {
     const solution = solve(level.start);
-    expect(solution, `${level.name} cannot be solved in ${level.pushes} pushes`).not.toBeNull();
+    expect(solution, `${level.name} has no solution in ${SEARCH_DEPTH} pushes or fewer`).not.toBeNull();
+  });
+
+  test('needs at least one push', () => {
+    expect(solve(level.start)!.moves.length, `${level.name} can be walked without pushing`).toBeGreaterThan(0);
   });
 
   test('replaying the solution really reaches the stairs', () => {

@@ -90,5 +90,4 @@ export const TEXT = {
   win: 'You head down the stairs to deeper, darker trouble.',
   loseTitle: 'You died',
   lose: 'The dungeon claims another hero. The slimes will be digesting you for weeks.',
-  noPushes: 'No pushes left. Press R to reset the level.',
 };

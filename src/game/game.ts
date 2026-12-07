@@ -45,6 +45,8 @@ export interface GameState {
   mode: Mode;
   /** Selected push slot in map mode (index into allPushes). */
   slot: number;
+  /** Pushes made since the level started. There is no limit. */
+  pushCount: number;
   dialogue: string[];
 }
 
@@ -101,6 +103,7 @@ export class Game {
       over: null,
       mode: 'walk',
       slot: 0,
+      pushCount: 0,
       dialogue: [],
     };
     this.reveal();
@@ -334,10 +337,8 @@ export class Game {
     const push = this.pushes[this.s.slot];
     const before = this.s.board;
     const after = applyPush(before, push);
-    if (!after) {
-      this.say(TEXT.noPushes);
-      return false;
-    }
+    if (!after) return false;
+    this.s.pushCount++;
     // The explored map moves with the blocks.
     const flags = slideBlocks(this.s.seen.map(Number), before.size, Number(this.s.spareSeen), push);
     this.s.seen = flags.blocks.map(Boolean);

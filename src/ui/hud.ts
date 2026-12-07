@@ -27,7 +27,7 @@ export function renderHud(s: GameState) {
   const map = s.mode === 'map';
   document.body.classList.toggle('map-open', map);
   $('mapbar').hidden = !map;
-  $('pushes').textContent = `Pushes left: ${s.board.pushesLeft} of ${s.level.pushes}`;
+  $('pushes').textContent = s.pushCount === 1 ? '1 push made' : `${s.pushCount} pushes made`;
 
   drawMinimap(s);
 }

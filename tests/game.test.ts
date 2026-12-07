@@ -23,12 +23,12 @@ describe('game', () => {
     expect(JSON.stringify(g.s.board.entities)).toBe(before);
   });
 
-  test('pushing uses a push and is refused outside the map view', () => {
+  test('pushing is counted, unlimited, and refused outside the map view', () => {
     const g = new Game(level);
     expect(g.push()).toBe(false);
     g.toggleMap();
-    expect(g.push()).toBe(true);
-    expect(g.s.board.pushesLeft).toBe(level.pushes - 1);
+    for (let i = 0; i < 25; i++) expect(g.push()).toBe(true);
+    expect(g.s.pushCount).toBe(25);
   });
 
   test('reset restores the level', () => {
@@ -37,7 +37,7 @@ describe('game', () => {
     g.push();
     g.reset();
     expect(g.s.board.blocks).toEqual(level.start.blocks);
-    expect(g.s.board.pushesLeft).toBe(level.pushes);
+    expect(g.s.pushCount).toBe(0);
     expect(g.s.mode).toBe('walk');
   });
 
