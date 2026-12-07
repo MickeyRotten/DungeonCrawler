@@ -1,7 +1,7 @@
 // Game rules: walking, bumping, fighting, enemy AI and the top-down push mode.
 // No drawing happens here; the game tells its `Feedback` listener what happened.
 
-import { BLOCK, DX, DZ, type Dir } from '../puzzle/blocks';
+import { DX, DZ, type Dir } from '../puzzle/blocks';
 import {
   type BoardState,
   type Entity,
@@ -12,7 +12,6 @@ import {
   isFloor,
   player,
   rotateSpare,
-  slideBlocks,
 } from '../puzzle/board';
 import type { Level } from '../puzzle/level';
 import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
@@ -38,8 +37,6 @@ export interface GameState {
   attackCd: number;
   actors: Map<number, Actor>;
   /** Explored flag per board block position, plus the spare's. Moves with the blocks. */
-  seen: boolean[];
-  spareSeen: boolean;
   log: string[];
   over: null | 'win' | 'lose';
   mode: Mode;
@@ -101,8 +98,6 @@ export class Game {
       max: PLAYER.hp,
       attackCd: 0,
       actors,
-      seen: board.blocks.map(() => false),
-      spareSeen: false,
       log: [],
       over: null,
       mode: 'walk',
@@ -111,7 +106,6 @@ export class Game {
       dialogue: [],
       talkingTo: null,
     };
-    this.reveal();
     this.say(TEXT.opening);
   }
 
@@ -171,7 +165,6 @@ export class Game {
     }
     p.x = nx;
     p.z = nz;
-    this.reveal();
     this.fb.moved?.();
     this.fb.hudChanged?.();
     const st = this.stairs();
@@ -240,20 +233,6 @@ export class Game {
       this.fb.entitiesChanged?.();
     }
     this.say(msg);
-  }
-
-  /** Mark blocks within 2 tiles of the player as explored. */
-  private reveal() {
-    const p = this.player;
-    const { size } = this.s.board;
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        const x = p.x + dx;
-        const z = p.z + dz;
-        if (x < 0 || z < 0 || x >= size * BLOCK || z >= size * BLOCK) continue;
-        this.s.seen[Math.floor(z / BLOCK) * size + Math.floor(x / BLOCK)] = true;
-      }
-    }
   }
 
   // ---------- real time ----------
@@ -354,14 +333,9 @@ export class Game {
     const after = applyPush(before, push);
     if (!after) return false;
     this.s.pushCount++;
-    // The explored map moves with the blocks.
-    const flags = slideBlocks(this.s.seen.map(Number), before.size, Number(this.s.spareSeen), push);
-    this.s.seen = flags.blocks.map(Boolean);
-    this.s.spareSeen = Boolean(flags.out);
     this.s.board = after;
     // Enemies that moved need a fresh approach before attacking.
     for (const a of this.s.actors.values()) a.ready = false;
-    this.reveal();
     this.fb.pushed?.(before, push, after);
     this.fb.hudChanged?.();
     const p = this.player;

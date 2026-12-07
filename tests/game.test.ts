@@ -41,17 +41,6 @@ describe('game', () => {
     expect(g.s.mode).toBe('walk');
   });
 
-  test('explored blocks move with a push', () => {
-    const g = new Game(level);
-    g.toggleMap();
-    // Mark only the block at column 6, row 1 (far from the player) as explored, then
-    // push column 6 down: the explored flag moves one block down with it.
-    g.s.seen = g.s.seen.map((_, i) => i === 5);
-    g.s.slot = allPushes(7).findIndex((p) => p.axis === 'col' && p.index === 5 && p.fromStart);
-    g.push();
-    expect(g.s.seen[5]).toBe(false);
-    expect(g.s.seen[5 + 7]).toBe(true);
-  });
 });
 
 describe('Varena', () => {
