@@ -71,10 +71,15 @@ export const AI = {
   jitter: 0.15,
 };
 
+/** Varena is the tutorial: she blocks the way out of the start until you talk to her. */
 export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
   "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
   "There's a staircase down at the far end, past some very rude goblins and a few clingy slimes.",
+  "Problem is, the corridors don't connect. This dungeon moves. Press M and you'll see it from above, like a game board.",
+  'The dark blocks slide, the grey ones never do. Pick an edge with A and D, turn the loose block with Q and E, then shove it in with F.',
+  'The whole row slides, and anything standing on it slides too. Including you. Fall off one edge and you pop out at the other.',
+  'Made a mess of it? Press R up there and everything snaps back. Right, I have a fireball to misfire. Good luck!',
 ];
 
 export const TEXT = {
@@ -86,6 +91,7 @@ export const TEXT = {
   chest: (n: number) => `You open the chest: a healing potion! You drink it (+${n} HP).`,
   playerHit: (name: string, n: number) => `You hit the ${name.toLowerCase()} for ${n}.`,
   enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} lunges and hits you for ${n}.`,
+  varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',
   loseTitle: 'You died',

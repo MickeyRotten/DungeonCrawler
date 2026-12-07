@@ -53,3 +53,22 @@ describe('game', () => {
     expect(g.s.seen[5 + 7]).toBe(true);
   });
 });
+
+describe('Varena', () => {
+  test('blocks the way, teaches, then vanishes and the way is open', () => {
+    const g = new Game(level);
+    let flashes = 0;
+    // Swap in a listener to count the vanishing flash.
+    (g as unknown as { fb: { vanished: () => void } }).fb = { vanished: () => flashes++ };
+    expect(g.s.facing).toBe(1); // the level starts the player facing east, toward her
+    const start = { ...g.player };
+    g.step(0); // bump into her
+    expect(g.player).toMatchObject({ x: start.x, z: start.z });
+    expect(g.s.dialogue.length).toBeGreaterThan(3);
+    while (g.s.dialogue.length) g.nextDialogue();
+    expect(flashes).toBe(1);
+    expect(g.s.board.entities.some((e) => e.kind === 'varena')).toBe(false);
+    g.step(0);
+    expect(g.player.x).toBe(start.x + 1);
+  });
+});
