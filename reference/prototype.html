@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monochrome Crawler</title>
+<meta name="claude:search" content="A small black-and-white first-person grid dungeon crawler. Step tile by tile with WASD, turn with Q and E, attack with F, and bump into characters and chests to interact. Flat-shaded stone corridors with paper-doll characters that always face you, in the style of classic blobbers like Eye of the Beholder or Legend of Grimrock.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+/* VOICE game, grim but silly
+   IDEA an old monochrome dungeon crawler screen: viewport on top, a hand-inked status panel below
+   PICTURE the first-person corridor itself with paper-doll characters
+   COLOUR black, two greys and white only
+   TYPE Bangers for names and numbers, Patrick Hand for the log
+   LAYOUT viewport fills the screen, HUD strip along the bottom; touch pad appears on phones */
+:root{color-scheme:dark;--k:#000;--d:#555;--l:#aaa;--w:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#000;color:var(--w);font:16px/1.3 'Patrick Hand','Comic Sans MS',cursive;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto}
+.view{position:relative;overflow:hidden;background:#000}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.flash.on{opacity:.55;transition:none}
+.sword{position:absolute;right:8%;bottom:-6%;width:min(26vw,200px);transform-origin:80% 100%;transform:rotate(8deg);transition:transform .16s ease-out;pointer-events:none}
+.sword.swing{transform:rotate(-58deg) translate(-10%,-6%)}
+.comp{position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:2px 14px;border:3px solid #000;border-radius:8px;background:#fff;color:#000;font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.06em}
+.hud{display:grid;grid-template-columns:220px minmax(0,1fr) 150px;gap:12px;padding:10px 12px;border-top:4px solid #fff;background:#111}
+.box{border:3px solid #fff;border-radius:8px;background:#000;padding:8px 10px}
+.who{display:flex;gap:10px;align-items:center}
+.nm{font-family:Bangers,Impact,sans-serif;font-size:20px;letter-spacing:.05em;line-height:1}
+.bar{height:14px;border:2px solid #fff;border-radius:7px;overflow:hidden;margin-top:5px;background:#000}
+.bar i{display:block;height:100%;background:#fff;transition:width .2s}
+.sm{font-size:14px;color:var(--l)}
+.ally{margin-top:8px;display:flex;gap:8px;align-items:center}
+.ally[hidden]{display:none}
+.ally img{width:34px;height:34px;object-fit:cover;object-position:center 8%;border:2px solid #fff;border-radius:6px;background:#aaa}
+#log{list-style:none;margin:0;padding:0;font-size:16px;line-height:1.25;max-height:96px;overflow:hidden}
+#log li{color:var(--l)}
+#log li:first-child{color:#fff}
+#mini{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;border:3px solid #fff;border-radius:8px;background:#000}
+.keys{font-size:13px;color:var(--d);margin-top:4px}
+@media(max-width:700px){.hud{grid-template-columns:minmax(0,1fr) 96px}.hud .logw{grid-column:1/-1;order:3}.keys{display:none}}
+.pad{position:absolute;left:12px;bottom:12px;display:none;grid-template-columns:repeat(3,52px);gap:6px}
+.pad button{height:52px;border:3px solid #000;border-radius:10px;background:#fffd;color:#000;font-family:Bangers,Impact,sans-serif;font-size:20px}
+.pad .f{background:#fff}
+@media (pointer:coarse){.pad{display:grid}.sword{width:min(30vw,170px)}}
+.dlg{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(92%,620px);display:none;gap:14px;align-items:flex-end;padding:12px 14px;border:4px solid #000;border-radius:12px;background:#fff;color:#000;box-shadow:6px 6px 0 #000}
+.dlg.on{display:flex}
+.dlg img{width:96px;flex:none;align-self:stretch;object-fit:cover;object-position:center 6%;border:3px solid #000;border-radius:8px;background:#aaa}
+.dlg p{margin:4px 0 6px;font-size:19px;line-height:1.25}
+.dlg small{color:#555}
+.over{position:absolute;inset:0;display:none;place-items:center;background:#000c}
+.over.on{display:grid}
+.over div{text-align:center;padding:22px 30px;border:4px solid #fff;border-radius:12px;background:#000}
+.over h2{margin:0 0 8px;font-family:Bangers,Impact,sans-serif;font-weight:400;font-size:52px;letter-spacing:.05em}
+.btn{min-height:44px;margin-top:12px;padding:6px 18px;border:3px solid #fff;border-radius:8px;background:#fff;color:#000;font-family:Bangers,Impact,sans-serif;font-size:22px;letter-spacing:.05em}
+.btn:focus-visible,.pad button:focus-visible{outline:3px solid #aaa;outline-offset:2px}
+</style>
+<div class="app">
+  <div class="view" id="view">
+    <canvas id="gl" aria-label="First-person view of the dungeon"></canvas>
+    <svg class="sword" id="sword" viewBox="0 0 100 220" aria-hidden="true">
+      <polygon points="50,4 62,24 60,150 40,150 38,24" fill="#ddd" stroke="#000" stroke-width="6" stroke-linejoin="round"></polygon>
+      <polygon points="50,14 55,26 54,140 50,140" fill="#fff"></polygon>
+      <rect x="14" y="148" width="72" height="14" rx="5" fill="#555" stroke="#000" stroke-width="6"></rect>
+      <rect x="42" y="160" width="16" height="44" rx="4" fill="#aaa" stroke="#000" stroke-width="6"></rect>
+      <circle cx="50" cy="208" r="9" fill="#555" stroke="#000" stroke-width="6"></circle>
+    </svg>
+    <div class="flash" id="flash"></div>
+    <div class="comp" id="comp">N</div>
+    <div class="pad" aria-label="Touch controls">
+      <button data-k="q">Q</button><button data-k="w">W</button><button data-k="e">E</button>
+      <button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
+      <span></span><button class="f" data-k="f">F</button><span></span>
+    </div>
+    <div class="dlg" id="dlg" role="dialog" aria-live="polite"><img src="img/varena.png" alt="Varena"><div><b class="nm">Varena</b><p id="dtxt"></p><small>Press any key or tap to continue</small></div></div>
+    <div class="over" id="over"><div><h2 id="otitle"></h2><p id="otext"></p><button class="btn" id="again">Play again</button></div></div>
+  </div>
+  <div class="hud">
+    <div class="box">
+      <div class="who"><div style="flex:1"><div class="nm">You</div><div class="bar"><i id="hpb"></i></div><div class="sm" id="hpt"></div></div></div>
+      <div class="ally" id="ally" hidden><img src="img/varena.png" alt=""><div><div class="nm" style="font-size:17px">Varena</div><div class="sm">+2 damage · Arcane Missile</div></div></div>
+    </div>
+    <div class="box logw"><ol id="log"></ol><div class="keys">W/S move · A/D strafe · Q/E turn · F attack · bump to interact</div></div>
+    <canvas id="mini" width="96" height="96" aria-label="Map of explored tiles"></canvas>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const MAP=[
+"################",
+"#@.....#.......#",
+"#.####.#.###.#.#",
+"#.#..G.#.#S..#.#",
+"#.#.####.#.###.#",
+"#...#....#...C.#",
+"###.#.####.#####",
+"#...#.....#....#",
+"#.#####.#.#.##.#",
+"#.....#.#...#V.#",
+"#.###.#.#####..#",
+"#.#C..#.....#.##",
+"#.#####.###.#..#",
+"#.......#S..G.>#",
+"################"];
+const H=MAP.length,W=MAP[0].length;
+const DX=[0,1,0,-1],DZ=[-1,0,1,0],DN=['N','E','S','W'];
+const KIND={
+  G:{n:'Slime',die:'The slime bursts with a wet splat and seeps into the cracks.',hp:6,dmg:[1,3],move:1.15,atk:1.7,img:'slime',h:.8,bump:['The slime grins and lets a drip fall on your boot.','"Ooh, a warm one. Come closer."','You sink wrist-deep into goo. She giggles.']},
+  S:{n:'Goblin',die:'The goblin yelps, drops her loot and scampers off into the dark.',hp:8,dmg:[2,4],move:.8,atk:1.35,img:'goblin',h:.7,bump:['The goblin grins and jingles her belt of stolen keys at you.','"Nice boots. Mine now. Hand them over."','She bonks your shin with the club, just to see what happens.']},
+  V:{n:'Varena',img:'varena',h:.9},
+  C:{n:'Chest',img:'chest',h:.46}
+};
+const VARENA=['Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
+ "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
+ "There's a staircase down at the far end, past some very rude goblins and a few clingy slimes.",
+ "I'm coming with you. Don't argue, I've already decided. Hold still...",
+ 'There. All patched up. Now hit things and I will make them sparkle.'];
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+let S,dlgQ=[],busy=false,queued=null;
+
+/* ---------- textures ---------- */
+function tex(draw,rep){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');draw(g);
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1])}return t}
+function img(path,rep){const t=new THREE.TextureLoader().load(path);t.magFilter=THREE.LinearFilter;t.anisotropy=4;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep[0],rep[1])}return t}
+const wallT=img('img/wall.jpg');
+const floorT=img('img/floor.jpg',[W/2,H/2]);
+const ceilT=img('img/ceiling.jpg',[W/2,H/2]);
+const stairsC=document.createElement('canvas');stairsC.width=stairsC.height=128;
+{const g=stairsC.getContext('2d');g.fillStyle='#555';g.fillRect(0,0,128,128);g.fillStyle='#000';g.fillRect(14,14,100,100);
+  for(let i=0;i<5;i++){g.fillStyle=i%2?'#555':'#aaa';g.fillRect(14,14+i*16,100-i*12,12)}g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(14,14,100,100)}
+
+/* ---------- three ---------- */
+const canvas=$('gl');
+const R=new THREE.WebGLRenderer({canvas,antialias:false});R.setPixelRatio(Math.min(2,devicePixelRatio));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);scene.fog=new THREE.Fog(0x000000,.5,5.2);
+const cam=new THREE.PerspectiveCamera(72,1,.05,30);
+const loader=new THREE.TextureLoader();const imgT={};
+['varena','goblin','slime','chest'].forEach(k=>{imgT[k]=loader.load('img/'+k+'.png',()=>sizeSprites())});
+const level=new THREE.Group();scene.add(level);
+function buildLevel(){
+  level.clear();
+  const wm=new THREE.MeshBasicMaterial({map:wallT});
+  const geo=new THREE.BoxGeometry(1,1,1);
+  for(let z=0;z<H;z++)for(let x=0;x<W;x++)if(MAP[z][x]==='#'){const m=new THREE.Mesh(geo,wm);m.position.set(x,.5,z);level.add(m)}
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial({map:floorT}));f.rotation.x=-Math.PI/2;f.position.set(W/2-.5,0,H/2-.5);level.add(f);
+  const c=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial({map:ceilT}));c.rotation.x=Math.PI/2;c.position.set(W/2-.5,1,H/2-.5);level.add(c);
+  const st=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(stairsC)}));st.rotation.x=-Math.PI/2;st.position.set(S.exit.x,.005,S.exit.z);level.add(st);
+}
+const sprites=new Map();
+function spriteFor(e){
+  let m=sprites.get(e.id);
+  if(!m){const t=imgT[KIND[e.t].img];
+    m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.45,fog:true}));
+    m.userData={bx:e.x,bz:e.z,shake:0,lunge:null};m.position.set(e.x,0,e.z);scene.add(m);sprites.set(e.id,m)}
+  return m}
+function sizeSprites(){sprites.forEach((m,id)=>{const e=S&&S.ents.find(q=>q.id===id);if(!e)return;const t=m.material.map,img=t.image;
+  const h=KIND[e.t].h,a=img&&img.width?img.width/img.height:1.4;m.scale.set(h*a,h,1);m.position.y=h/2})}
+function syncSprites(){
+  const live=new Set(S.ents.map(e=>e.id));
+  sprites.forEach((m,id)=>{if(!live.has(id)){scene.remove(m);sprites.delete(id)}});
+  S.ents.forEach(spriteFor);sizeSprites();
+}
+function resize(){const v=$('view');R.setSize(v.clientWidth,v.clientHeight,false);cam.aspect=v.clientWidth/Math.max(1,v.clientHeight);cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe($('view'));
+
+/* ---------- state ---------- */
+function fresh(){
+  const s={p:{x:1,z:1,d:2,hp:20,max:20},ents:[],seen:[],ally:false,over:null,log:[],exit:{x:1,z:1},yaw:0};
+  let id=0;
+  for(let z=0;z<H;z++)for(let x=0;x<W;x++){const ch=MAP[z][x];
+    if(ch==='@'){s.p.x=x;s.p.z=z}
+    else if(ch==='>'){s.exit={x,z}}
+    else if(KIND[ch]){const k=KIND[ch];s.ents.push({id:++id,t:ch,x,z,hp:k.hp||0})}}
+  s.yaw=-s.p.d*Math.PI/2;
+  return s;
+}
+const solid=(x,z)=>x<0||z<0||x>=W||z>=H||MAP[z][x]==='#';
+const entAt=(x,z)=>S.ents.find(e=>e.x===x&&e.z===z);
+function log(t){S.log.unshift(t);if(S.log.length>30)S.log.pop();renderHud()}
+function see(){for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){const x=S.p.x+dx,z=S.p.z+dz;if(x<0||z<0||x>=W||z>=H)continue;const k=z*W+x;if(!S.seen.includes(k))S.seen.push(k)}}
+
+/* ---------- turns ---------- */
+let anim=null;
+function camGoal(){return{x:S.p.x,z:S.p.z,yaw:S.yaw}}
+function startAnim(dur,bonk){const g=camGoal();anim={t:0,dur,from:{x:cam.position.x,z:cam.position.z,yaw:cam.rotation.y},to:g,bonk};busy=true}
+function act(k){
+  if(S.over||dlgQ.length)return;
+  if(busy){queued=k;return}
+  const p=S.p;
+  if(k==='q'||k==='e'){p.d=(p.d+(k==='e'?1:3))%4;S.yaw+=k==='e'?-Math.PI/2:Math.PI/2;startAnim(140);return}
+  if(k==='f'){if(p.cd>0){queued=null;return}p.cd=ATK_CD;startAnim(170,{d:p.d,amt:.18});attack();return}
+  const rel={w:0,d:1,s:2,a:3}[k];if(rel==null)return;
+  const d=(p.d+rel)%4,nx=p.x+DX[d],nz=p.z+DZ[d];
+  if(solid(nx,nz)){log('You bump into the wall. It does not budge.');startAnim(160,{d});return}
+  const e=entAt(nx,nz);
+  if(e){startAnim(170,{d,amt:.22});bump(e);return}
+  p.x=nx;p.z=nz;see();startAnim(150);
+  if(nx===S.exit.x&&nz===S.exit.z){finish(true);return}
+}
+function bump(e){
+  const k=KIND[e.t];
+  if(e.t==='V'){talk();return}
+  if(e.t==='C'){S.ents=S.ents.filter(q=>q!==e);const h=Math.min(8,S.p.max-S.p.hp);S.p.hp+=h;
+    log('You open the chest: a healing potion! You drink it (+'+h+' HP).');syncSprites();renderHud();return}
+  log(k.bump[rnd(0,k.bump.length-1)]+' (Press F to attack.)');
+}
+function talk(){dlgQ=VARENA.slice();showDlg()}
+function showDlg(){const d=$('dlg');if(!dlgQ.length){d.classList.remove('on');
+    if(!S.ally){S.ally=true;S.ents=S.ents.filter(e=>e.t!=='V');S.p.hp=S.p.max;syncSprites();log('Varena joins you! You feel fully healed.');renderHud()}return}
+  $('dtxt').textContent=dlgQ.shift();d.classList.add('on')}
+function attack(){
+  const p=S.p,nx=p.x+DX[p.d],nz=p.z+DZ[p.d],e=entAt(nx,nz);
+  const sw=$('sword');sw.classList.remove('swing');void sw.offsetWidth;sw.classList.add('swing');setTimeout(()=>sw.classList.remove('swing'),180);
+  if(!e||!KIND[e.t].dmg){log(e?"You'd rather not hit that.":'You swing at the empty air. Very heroic.');return}
+  let dmg=rnd(2,5)+(S.ally?2:0);
+  e.hp-=dmg;const m=sprites.get(e.id);if(m)m.userData.shake=1;
+  let msg='You hit the '+KIND[e.t].n.toLowerCase()+' for '+dmg+'.';
+  if(S.ally&&e.hp>0&&Math.random()<.35){const mm=rnd(2,4);e.hp-=mm;msg+=' Varena adds an Arcane Missile for '+mm+'!'}
+  if(e.hp<=0){S.ents=S.ents.filter(q=>q!==e);msg+=' '+KIND[e.t].die;syncSprites()}
+  log(msg);
+}
+const ATK_CD=.55;
+function aiTick(dt){
+  const p=S.p;let changed=false;
+  p.cd=Math.max(0,(p.cd||0)-dt);
+  for(const e of S.ents){
+    const k=KIND[e.t];if(!k.dmg)continue;
+    if(e.cd==null)e.cd=.5+Math.random()*.6;
+    e.cd-=dt;if(e.cd>0)continue;
+    const dist=Math.abs(e.x-p.x)+Math.abs(e.z-p.z);
+    if(dist===1){
+      if(!e.ready){e.ready=true;e.cd=.45;continue}
+      const d=rnd(...k.dmg);p.hp-=d;e.cd=k.atk*(.85+Math.random()*.3);
+      const m=sprites.get(e.id);if(m)m.userData.lunge={t:0,delay:0,dx:p.x-e.x,dz:p.z-e.z};
+      setTimeout(()=>{if(!S.over){flash();recoil(e)}},120);
+      changed=true;log('The '+k.n.toLowerCase()+' lunges and hits you for '+d+'.');
+      if(p.hp<=0){p.hp=0;finish(false);return}
+      continue}
+    e.ready=false;
+    if(dist<=6){
+      const opts=[];if(e.x!==p.x)opts.push([Math.sign(p.x-e.x),0]);if(e.z!==p.z)opts.push([0,Math.sign(p.z-e.z)]);
+      if(Math.random()<.5)opts.reverse();
+      for(const [dx,dz] of opts){const nx=e.x+dx,nz=e.z+dz;
+        if(!solid(nx,nz)&&!entAt(nx,nz)&&!(nx===p.x&&nz===p.z)&&!(nx===S.exit.x&&nz===S.exit.z)){e.x=nx;e.z=nz;changed=true;break}}
+      e.cd=k.move*(.85+Math.random()*.3);
+    }else e.cd=.5;
+  }
+  if(changed)renderHud();
+}
+function recoil(e){if(anim||S.over)return;const d=[0,1,2,3].find(i=>DX[i]===S.p.x-e.x&&DZ[i]===S.p.z-e.z);if(d!=null)startAnim(180,{d,amt:.07})}
+function flash(){const f=$('flash');f.classList.add('on');requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove('on')))}
+function finish(win){
+  S.over=win?'win':'lose';
+  setTimeout(()=>{$('otitle').textContent=win?'You escaped!':'You died';
+    $('otext').textContent=win?(S.ally?'You and Varena head down the stairs to deeper, darker trouble.':'You head down the stairs alone. Somewhere, a sorceress is still bored.'):'The dungeon claims another hero. The slimes will be digesting you for weeks.';
+    $('over').classList.add('on');$('again').focus()},win?250:500);
+}
+
+/* ---------- hud ---------- */
+function renderHud(){
+  $('hpb').style.width=(S.p.hp/S.p.max*100)+'%';$('hpt').textContent=S.p.hp+' / '+S.p.max+' HP';
+  $('ally').hidden=!S.ally;$('comp').textContent=DN[S.p.d];
+  $('log').innerHTML=S.log.slice(0,5).map(t=>'<li>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</li>').join('');
+  const mc=$('mini'),g=mc.getContext('2d'),c=mc.width/W;
+  g.fillStyle='#000';g.fillRect(0,0,mc.width,mc.height);
+  for(const k of S.seen){const x=k%W,z=Math.floor(k/W);if(z<0||z>=H)continue;g.fillStyle=MAP[z][x]==='#'?'#555':'#aaa';g.fillRect(x*c,z*c+ (mc.height-H*c)/2,c,c)}
+  const oy=(mc.height-H*c)/2;
+  if(S.seen.includes(S.exit.z*W+S.exit.x)){g.fillStyle='#000';g.fillRect(S.exit.x*c+1,S.exit.z*c+oy+1,c-2,c-2)}
+  for(const e of S.ents){if(!S.seen.includes(e.z*W+e.x))continue;g.fillStyle=KIND[e.t].dmg?'#000':'#fff';g.beginPath();g.arc(e.x*c+c/2,e.z*c+oy+c/2,c/3,0,7);g.fill()}
+  g.fillStyle='#fff';g.save();g.translate(S.p.x*c+c/2,S.p.z*c+oy+c/2);g.rotate(S.p.d*Math.PI/2);g.beginPath();g.moveTo(0,-c*.55);g.lineTo(c*.45,c*.4);g.lineTo(-c*.45,c*.4);g.closePath();g.fill();g.strokeStyle='#000';g.lineWidth=1;g.stroke();g.restore();
+}
+
+/* ---------- loop ---------- */
+let last=0;
+function frame(ts){
+  const dt=Math.min(.05,(ts-(last||ts))/1000);last=ts;
+  if(anim){anim.t+=dt*1000;let u=Math.min(1,anim.t/anim.dur);const e=u<.5?2*u*u:1-((-2*u+2)**2)/2;
+    let x=anim.from.x+(anim.to.x-anim.from.x)*e,z=anim.from.z+(anim.to.z-anim.from.z)*e;
+    if(anim.bonk){const b=Math.sin(u*Math.PI)*(anim.bonk.amt||.12);x+=DX[anim.bonk.d]*b;z+=DZ[anim.bonk.d]*b}
+    cam.position.set(x,.5,z);cam.rotation.set(0,anim.from.yaw+(anim.to.yaw-anim.from.yaw)*e,0);
+    if(u>=1){anim=null;busy=false;renderHud();if(queued){const q=queued;queued=null;act(q)}}}
+  sprites.forEach((m,id)=>{const e=S.ents.find(q=>q.id===id);if(!e)return;
+    const u=m.userData;u.bx+=(e.x-u.bx)*Math.min(1,dt*14);u.bz+=(e.z-u.bz)*Math.min(1,dt*14);
+    let ox=0,oz=0;
+    if(u.lunge){const L=u.lunge;L.t+=dt;const q=(L.t-L.delay)/.26;
+      if(q>=1)u.lunge=null;else if(q>0){const b=Math.sin(q*Math.PI)*.42;ox=L.dx*b;oz=L.dz*b}}
+    m.position.x=u.bx+ox;m.position.z=u.bz+oz;
+    m.rotation.y=cam.rotation.y;
+    if(m.userData.shake>0){m.userData.shake=Math.max(0,m.userData.shake-dt*5);m.position.x+=Math.sin(ts/18)*.025*m.userData.shake;m.material.color.setScalar(1+m.userData.shake)}
+    else m.material.color.setScalar(1)});
+  if(!S.over&&!dlgQ.length&&!$('dlg').classList.contains('on'))aiTick(dt);
+  $('sword').style.opacity=S.p.cd>0?.55:1;
+  R.render(scene,cam);requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+const KEYMAP={w:'w',a:'a',s:'s',d:'d',q:'q',e:'e',f:'f',arrowup:'w',arrowdown:'s',arrowleft:'q',arrowright:'e',' ':'f'};
+addEventListener('keydown',ev=>{
+  if(ev.target.closest&&ev.target.closest('button')&&(ev.key==='Enter'||ev.key===' '))return;
+  if(dlgQ.length||$('dlg').classList.contains('on')){ev.preventDefault();showDlg();return}
+  if(S.over){if(ev.key.toLowerCase()==='r')start({});return}
+  const k=KEYMAP[ev.key.toLowerCase()];if(k){ev.preventDefault();act(k)}
+});
+$('dlg').addEventListener('click',showDlg);
+document.querySelector('.pad').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+  if($('dlg').classList.contains('on')){showDlg();return}act(b.dataset.k)});
+$('again').addEventListener('click',()=>start({}));
+
+function start(data){
+  S=data&&data.p&&data.ents?data:fresh();
+  $('over').classList.remove('on');$('dlg').classList.remove('on');dlgQ=[];busy=false;anim=null;queued=null;
+  buildLevel();sprites.forEach(m=>scene.remove(m));sprites.clear();syncSprites();
+  cam.position.set(S.p.x,.5,S.p.z);cam.rotation.set(0,S.yaw,0);
+  if(!S.log.length){see();log('You wake in a cold stone corridor. Somewhere ahead, something giggles.')}
+  resize();renderHud();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+const boot=d=>{start(d);requestAnimationFrame(frame)};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

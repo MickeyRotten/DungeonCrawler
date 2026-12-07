@@ -1,40 +1,68 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Monochrome Crawler – puzzle test board</title>
-    <style>
-      html, body { margin: 0; background: #000; color: #fff; font: 16px/1.4 system-ui, sans-serif; }
-      main { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; align-items: flex-start; }
-      canvas { background: #000; image-rendering: pixelated; cursor: pointer; }
-      aside { max-width: 320px; }
-      h1 { font-size: 20px; margin: 0 0 8px; }
-      button { font: inherit; background: #fff; color: #000; border: 0; padding: 6px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
-      #status { min-height: 3em; }
-      kbd { border: 1px solid #888; padding: 0 4px; border-radius: 3px; }
-      #spare { display: block; margin: 8px 0; }
-    </style>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monochrome Crawler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main>
-      <canvas id="board" width="640" height="640"></canvas>
-      <aside>
-        <h1 id="title">Puzzle test board</h1>
-        <p id="pushes"></p>
-        <p>Spare block:</p>
-        <canvas id="spare" width="96" height="96"></canvas>
-        <button id="rotate">Rotate spare (T)</button>
-        <button id="reset">Reset level (Backspace)</button>
-        <button id="hint">Show a solution</button>
-        <p id="status"></p>
-        <p>
-          Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys (north is up).
-          Click a white arrow at the edge to push the spare in there.
-        </p>
-        <p>This is a developer test page for the puzzle rules, not the game's look.</p>
-      </aside>
-    </main>
-    <script type="module" src="/src/debug/main.ts"></script>
+    <div class="app">
+      <div class="view" id="view">
+        <canvas id="gl" aria-label="View of the dungeon"></canvas>
+        <svg class="sword" id="sword" viewBox="0 0 100 220" aria-hidden="true">
+          <polygon points="50,4 62,24 60,150 40,150 38,24" fill="#ddd" stroke="#000" stroke-width="6" stroke-linejoin="round"></polygon>
+          <polygon points="50,14 55,26 54,140 50,140" fill="#fff"></polygon>
+          <rect x="14" y="148" width="72" height="14" rx="5" fill="#555" stroke="#000" stroke-width="6"></rect>
+          <rect x="42" y="160" width="16" height="44" rx="4" fill="#aaa" stroke="#000" stroke-width="6"></rect>
+          <circle cx="50" cy="208" r="9" fill="#555" stroke="#000" stroke-width="6"></circle>
+        </svg>
+        <div class="flash" id="flash"></div>
+        <div class="comp" id="comp">S</div>
+
+        <div class="mapbar" id="mapbar" hidden>
+          <div class="nm" id="pushes"></div>
+          <div class="sm">◀ ▶ / A D choose where · Q E turn the spare · F or Space push · R reset · M back</div>
+          <div class="mapbtns">
+            <button data-k="a" aria-label="Previous slot">◀</button>
+            <button data-k="q" aria-label="Turn spare left">⟲</button>
+            <button data-k="f" class="f">Push</button>
+            <button data-k="e" aria-label="Turn spare right">⟳</button>
+            <button data-k="d" aria-label="Next slot">▶</button>
+            <button data-k="r">Reset</button>
+          </div>
+        </div>
+
+        <div class="pad" id="pad" aria-label="Touch controls">
+          <button data-k="q">Q</button><button data-k="w">W</button><button data-k="e">E</button>
+          <button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
+          <button data-k="m">Map</button><button class="f" data-k="f">F</button><span></span>
+        </div>
+
+        <div class="dlg" id="dlg" role="dialog" aria-live="polite">
+          <img src="img/varena.png" alt="Varena" />
+          <div><b class="nm">Varena</b><p id="dtxt"></p><small>Press any key or tap to continue</small></div>
+        </div>
+        <div class="over" id="over">
+          <div><h2 id="otitle"></h2><p id="otext"></p><button class="btn" id="again">Play again</button></div>
+        </div>
+      </div>
+
+      <div class="hud">
+        <div class="box">
+          <div class="nm">You</div>
+          <div class="bar"><i id="hpb"></i></div>
+          <div class="sm" id="hpt"></div>
+        </div>
+        <div class="box logw">
+          <ol id="log"></ol>
+          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · M map · bump to interact</div>
+        </div>
+        <canvas id="mini" width="105" height="105" aria-label="Map of explored areas"></canvas>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
