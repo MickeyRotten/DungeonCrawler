@@ -14,7 +14,7 @@ with TypeScript, three.js and Vite. The full design lives in the design brief (a
 - `src/main.ts` – starts the game and connects the pieces below.
 - `src/game/` – game rules (walking, fighting, enemy AI, the map view) and all text and numbers (`content.ts`).
 - `src/render/view.ts` – the three.js view: corridors, paper-doll sprites, the map diagram and sliding blocks.
-- `src/ui/hud.ts` – HP, message log, minimap, dialogue and end screen.
+- `src/ui/hud.ts` – HP, message log, dialogue and end screen.
 - `public/img/` – images copied from the prototype. `reference/prototype.html` is the original prototype, kept for reference.
 - `src/puzzle/` – the puzzle rules, with no graphics:
   - `blocks.ts` – block shapes (straight, turn, T-junction, crossroads) and rotation.

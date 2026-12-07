@@ -257,7 +257,8 @@ export class View {
     for (const e of board.entities) {
       if (e.kind === 'player') continue;
       live.add(e.id);
-      if (!this.icons.has(e.id)) {
+      // Only the stairs and Varena get map symbols: enemies and treasure stay a surprise.
+      if (MAP_ICONS.has(e.kind) && !this.icons.has(e.id)) {
         const icon = new THREE.Mesh(
           new THREE.PlaneGeometry(0.95, 0.95),
           new THREE.MeshBasicMaterial({ map: iconTexture(e.kind), transparent: true, fog: false }),
@@ -559,6 +560,8 @@ function drawStairs(g: CanvasRenderingContext2D, s: number) {
   g.strokeRect(14 * k, 14 * k, 100 * k, 100 * k);
 }
 
+const MAP_ICONS = new Set(['stairs', 'varena']);
+
 /** Map symbols: black shapes with a white rim, standing out on the white corridors. */
 function iconTexture(kind: string): THREE.Texture {
   return canvasTexture(64, (g, s) => {
@@ -579,10 +582,7 @@ function iconTexture(kind: string): THREE.Texture {
       g.textBaseline = 'middle';
       g.fillText(ch, c, c + 2);
     };
-    if (kind === 'goblin' || kind === 'slime') {
-      shape(() => g.arc(c, c, s * 0.32, 0, Math.PI * 2));
-      letter(kind === 'goblin' ? 'G' : 'S');
-    } else if (kind === 'varena') {
+    if (kind === 'varena') {
       shape(() => {
         g.moveTo(c, s * 0.12);
         g.lineTo(s * 0.88, c);
@@ -591,11 +591,6 @@ function iconTexture(kind: string): THREE.Texture {
         g.closePath();
       });
       letter('V');
-    } else if (kind === 'chest') {
-      shape(() => g.rect(s * 0.2, s * 0.28, s * 0.6, s * 0.44));
-      g.fillStyle = '#fff';
-      g.fillRect(s * 0.2, s * 0.45, s * 0.6, 3);
-      g.fillRect(c - 3, s * 0.45, 6, s * 0.12);
     } else if (kind === 'stairs') {
       shape(() => g.rect(s * 0.14, s * 0.14, s * 0.72, s * 0.72));
       g.fillStyle = '#fff';

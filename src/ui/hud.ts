@@ -1,8 +1,7 @@
-// The HTML layer over the 3D view: HP, message log, minimap, compass, dialogue,
+// The HTML layer over the 3D view: HP, message log, compass, dialogue,
 // end screen and the map-view bar.
 
-import { BLOCK, isFloorLocal } from '../puzzle/blocks';
-import { isEnemy, TEXT } from '../game/content';
+import { TEXT } from '../game/content';
 import type { GameState } from '../game/game';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,57 +27,9 @@ export function renderHud(s: GameState) {
   document.body.classList.toggle('map-open', map);
   $('mapbar').hidden = !map;
   $('pushes').textContent = s.pushCount === 1 ? '1 push made' : `${s.pushCount} pushes made`;
-
-  drawMinimap(s);
-}
-
-function drawMinimap(s: GameState) {
-  const mc = $<HTMLCanvasElement>('mini');
-  const g = mc.getContext('2d')!;
-  const { size } = s.board;
-  const n = size * BLOCK;
-  const c = mc.width / n;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, mc.width, mc.height);
-  const seenAt = (x: number, z: number) => s.seen[Math.floor(z / BLOCK) * size + Math.floor(x / BLOCK)];
-  for (let i = 0; i < s.board.blocks.length; i++) {
-    if (!s.seen[i]) continue;
-    const bx = (i % size) * BLOCK;
-    const bz = Math.floor(i / size) * BLOCK;
-    for (let lz = 0; lz < BLOCK; lz++) {
-      for (let lx = 0; lx < BLOCK; lx++) {
-        g.fillStyle = isFloorLocal(s.board.blocks[i], lx, lz) ? '#aaa' : '#555';
-        g.fillRect((bx + lx) * c, (bz + lz) * c, c, c);
-      }
-    }
-  }
-  for (const e of s.board.entities) {
-    if (e.kind === 'player' || !seenAt(e.x, e.z)) continue;
-    if (e.kind === 'stairs') {
-      g.fillStyle = '#000';
-      g.fillRect(e.x * c + 1, e.z * c + 1, c - 2, c - 2);
-      continue;
-    }
-    g.fillStyle = isEnemy(e.kind) ? '#000' : '#fff';
-    g.beginPath();
-    g.arc(e.x * c + c / 2, e.z * c + c / 2, c / 3, 0, Math.PI * 2);
-    g.fill();
-  }
-  const p = s.board.entities.find((e) => e.kind === 'player')!;
-  g.save();
-  g.translate(p.x * c + c / 2, p.z * c + c / 2);
-  g.rotate((s.facing * Math.PI) / 2);
-  g.beginPath();
-  g.moveTo(0, -c * 0.6);
-  g.lineTo(c * 0.5, c * 0.45);
-  g.lineTo(-c * 0.5, c * 0.45);
-  g.closePath();
-  g.fillStyle = '#fff';
-  g.fill();
-  g.strokeStyle = '#000';
-  g.lineWidth = 1;
-  g.stroke();
-  g.restore();
+  const hidden = s.board.entities.filter((e) => e.kind === 'chest').length;
+  $('treasure').textContent =
+    hidden === 0 ? 'All treasure found' : hidden === 1 ? '1 treasure still hidden' : `${hidden} treasures still hidden`;
 }
 
 /** Flash the screen white: a quick hit flash, or a big slow one for magic. */
