@@ -21,6 +21,7 @@ import levelText from '../levels/01-first-descent.txt?raw';
 const level = parseLevel(levelText);
 let state: BoardState = cloneState(level.start);
 let won = false;
+let pushCount = 0;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#board')!;
 const spareCanvas = document.querySelector<HTMLCanvasElement>('#spare')!;
@@ -101,7 +102,7 @@ function draw() {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    ctx.fillStyle = state.pushesLeft > 0 && !won ? '#fff' : '#555';
+    ctx.fillStyle = won ? '#555' : '#fff';
     ctx.beginPath();
     ctx.moveTo(cell * 0.4, 0);
     ctx.lineTo(-cell * 0.35, -cell * 0.35);
@@ -112,7 +113,7 @@ function draw() {
   sctx.fillStyle = '#000';
   sctx.fillRect(0, 0, spareCanvas.width, spareCanvas.height);
   drawBlockTiles(sctx, state.spare, 0, 0, spareCanvas.width / BLOCK, false);
-  pushesEl.textContent = `Pushes left: ${state.pushesLeft} of ${level.pushes}`;
+  pushesEl.textContent = `Pushes made: ${pushCount}`;
 }
 
 function checkWin() {
@@ -140,8 +141,9 @@ function walk(dx: number, dz: number) {
 function push(p: Push) {
   if (won) return;
   const next = applyPush(state, p);
-  if (!next) return setStatus('No pushes left. Reset to try again.');
+  if (!next) return;
   state = next;
+  pushCount++;
   setStatus(`Pushed ${pushLabel(p)}.`);
   checkWin();
   draw();
@@ -150,13 +152,14 @@ function push(p: Push) {
 function reset() {
   state = cloneState(level.start);
   won = false;
+  pushCount = 0;
   setStatus('Level reset.');
   draw();
 }
 
 function hint() {
   const solution = solve(state);
-  if (!solution) return setStatus('No solution from here with the pushes left. Reset the level.');
+  if (!solution) return setStatus('No short solution from here. Try resetting the level.');
   if (solution.moves.length === 0) return setStatus('The stairs are already reachable. Walk there!');
   setStatus(
     solution.moves

@@ -45,7 +45,11 @@ export interface GameState {
   mode: Mode;
   /** Selected push slot in map mode (index into allPushes). */
   slot: number;
+  /** Pushes made since the level started. There is no limit. */
+  pushCount: number;
   dialogue: string[];
+  /** Who is speaking the current dialogue, if anyone. */
+  talkingTo: number | null;
 }
 
 /** What the game reports to the screen. Every method is optional. */
@@ -56,6 +60,8 @@ export interface Feedback {
   enemyStruck?(id: number): void;
   enemyAttacked?(id: number, dx: number, dz: number): void;
   entitiesChanged?(): void;
+  /** Someone disappeared in a flash. */
+  vanished?(): void;
   pushed?(before: BoardState, push: Push, after: BoardState): void;
   modeChanged?(mode: Mode): void;
   ended?(win: boolean): void;
@@ -89,8 +95,8 @@ export class Game {
     this.s = {
       level: this.level,
       board,
-      facing: 2,
-      yaw: -Math.PI, // facing south
+      facing: this.level.facing,
+      yaw: -this.level.facing * (Math.PI / 2),
       hp: PLAYER.hp,
       max: PLAYER.hp,
       attackCd: 0,
@@ -101,7 +107,9 @@ export class Game {
       over: null,
       mode: 'walk',
       slot: 0,
+      pushCount: 0,
       dialogue: [],
+      talkingTo: null,
     };
     this.reveal();
     this.say(TEXT.opening);
@@ -173,6 +181,7 @@ export class Game {
   private bump(e: Entity) {
     if (e.kind === 'varena') {
       this.s.dialogue = VARENA_LINES.slice();
+      this.s.talkingTo = e.id;
       this.fb.hudChanged?.();
       return;
     }
@@ -193,6 +202,15 @@ export class Game {
   /** Advance the dialogue; returns true while lines remain. */
   nextDialogue(): boolean {
     this.s.dialogue.shift();
+    if (this.s.dialogue.length === 0 && this.s.talkingTo !== null) {
+      // Varena's lesson is over: she vanishes and the way is open.
+      const id = this.s.talkingTo;
+      this.s.talkingTo = null;
+      this.s.board.entities = this.s.board.entities.filter((e) => e.id !== id);
+      this.fb.vanished?.();
+      this.fb.entitiesChanged?.();
+      this.say(TEXT.varenaGone);
+    }
     this.fb.hudChanged?.();
     return this.s.dialogue.length > 0;
   }
@@ -334,10 +352,8 @@ export class Game {
     const push = this.pushes[this.s.slot];
     const before = this.s.board;
     const after = applyPush(before, push);
-    if (!after) {
-      this.say(TEXT.noPushes);
-      return false;
-    }
+    if (!after) return false;
+    this.s.pushCount++;
     // The explored map moves with the blocks.
     const flags = slideBlocks(this.s.seen.map(Number), before.size, Number(this.s.spareSeen), push);
     this.s.seen = flags.blocks.map(Boolean);

@@ -23,12 +23,12 @@ describe('game', () => {
     expect(JSON.stringify(g.s.board.entities)).toBe(before);
   });
 
-  test('pushing uses a push and is refused outside the map view', () => {
+  test('pushing is counted, unlimited, and refused outside the map view', () => {
     const g = new Game(level);
     expect(g.push()).toBe(false);
     g.toggleMap();
-    expect(g.push()).toBe(true);
-    expect(g.s.board.pushesLeft).toBe(level.pushes - 1);
+    for (let i = 0; i < 25; i++) expect(g.push()).toBe(true);
+    expect(g.s.pushCount).toBe(25);
   });
 
   test('reset restores the level', () => {
@@ -37,7 +37,7 @@ describe('game', () => {
     g.push();
     g.reset();
     expect(g.s.board.blocks).toEqual(level.start.blocks);
-    expect(g.s.board.pushesLeft).toBe(level.pushes);
+    expect(g.s.pushCount).toBe(0);
     expect(g.s.mode).toBe('walk');
   });
 
@@ -51,5 +51,24 @@ describe('game', () => {
     g.push();
     expect(g.s.seen[5]).toBe(false);
     expect(g.s.seen[5 + 7]).toBe(true);
+  });
+});
+
+describe('Varena', () => {
+  test('blocks the way, teaches, then vanishes and the way is open', () => {
+    const g = new Game(level);
+    let flashes = 0;
+    // Swap in a listener to count the vanishing flash.
+    (g as unknown as { fb: { vanished: () => void } }).fb = { vanished: () => flashes++ };
+    expect(g.s.facing).toBe(1); // the level starts the player facing east, toward her
+    const start = { ...g.player };
+    g.step(0); // bump into her
+    expect(g.player).toMatchObject({ x: start.x, z: start.z });
+    expect(g.s.dialogue.length).toBeGreaterThan(3);
+    while (g.s.dialogue.length) g.nextDialogue();
+    expect(flashes).toBe(1);
+    expect(g.s.board.entities.some((e) => e.kind === 'varena')).toBe(false);
+    g.step(0);
+    expect(g.player.x).toBe(start.x + 1);
   });
 });

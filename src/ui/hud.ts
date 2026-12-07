@@ -27,7 +27,7 @@ export function renderHud(s: GameState) {
   const map = s.mode === 'map';
   document.body.classList.toggle('map-open', map);
   $('mapbar').hidden = !map;
-  $('pushes').textContent = `Pushes left: ${s.board.pushesLeft} of ${s.level.pushes}`;
+  $('pushes').textContent = s.pushCount === 1 ? '1 push made' : `${s.pushCount} pushes made`;
 
   drawMinimap(s);
 }
@@ -81,10 +81,17 @@ function drawMinimap(s: GameState) {
   g.restore();
 }
 
-export function flash() {
+/** Flash the screen white: a quick hit flash, or a big slow one for magic. */
+export function flash(big = false) {
   const f = $('flash');
-  f.classList.add('on');
-  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  const cls = big ? 'big' : 'on';
+  f.classList.add(cls);
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      f.style.transition = big ? 'opacity .9s' : '';
+      f.classList.remove(cls);
+    }),
+  );
 }
 
 export function swing() {

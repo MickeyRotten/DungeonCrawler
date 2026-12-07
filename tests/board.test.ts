@@ -12,7 +12,6 @@ function board(): BoardState {
     size: 3,
     blocks,
     spare: N | S,
-    pushesLeft: 2,
     entities: [
       { id: 0, kind: 'player', x: 4, z: 4 }, // centre of block (1,1)
       { id: 1, kind: 'goblin', x: 8, z: 4 }, // east edge of block (2,1)
@@ -32,7 +31,6 @@ describe('pushing', () => {
     const next = applyPush(s, { axis: 'row', index: 1, fromStart: true })!;
     expect(next.blocks.slice(3, 6)).toEqual([N | S, H, X]);
     expect(next.spare).toBe(X);
-    expect(next.pushesLeft).toBe(1);
     expect(s.blocks[3]).toBe(H); // original untouched
   });
 
@@ -56,8 +54,7 @@ describe('pushing', () => {
     expect([stairs.x, stairs.z]).toEqual([1, 1]);
   });
 
-  test('no push without pushes left, and fixed lines never slide', () => {
-    expect(applyPush({ ...board(), pushesLeft: 0 }, { axis: 'row', index: 1, fromStart: true })).toBeNull();
+  test('fixed lines never slide', () => {
     expect(applyPush(board(), { axis: 'row', index: 0, fromStart: true })).toBeNull();
   });
 

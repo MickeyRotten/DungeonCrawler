@@ -34,6 +34,7 @@ const game: Game = new Game(parseLevel(levelText), {
     }, 120);
   },
   entitiesChanged: () => view.syncSprites(game.s.board),
+  vanished: () => flash(true),
   pushed: (before, push, after) => view.startSlide(before, push, after),
   modeChanged: (mode) => {
     view.setMap(mode === 'map');

@@ -1,7 +1,7 @@
 // Level files are plain text, drawn tile by tile so they can be read and edited by eye.
 //
 //   name: The First Descent
-//   pushes: 2
+//   facing: E            (optional: the way the player starts facing, N E S or W; default S)
 //   spare:
 //   #.#
 //   ...
@@ -13,11 +13,14 @@
 // Every 3 × 3 block must have wall corners and a floor centre.
 
 import { BLOCK, type Block, type Dir, edgeTile, shapeOf } from './blocks';
+
+const DIR_LETTERS = 'NESW';
 import { type BoardState, type Entity, type EntityKind, isFixedBlock } from './board';
 
 export interface Level {
   name: string;
-  pushes: number;
+  /** The way the player faces at the start. */
+  facing: Dir;
   start: BoardState;
 }
 
@@ -56,7 +59,7 @@ function readBlock(rows: string[], ox: number, oz: number, where: string): Block
 export function parseLevel(text: string): Level {
   const lines = text.replace(/\r/g, '').split('\n');
   let name = 'Untitled';
-  let pushes = 0;
+  let facing: Dir = 2;
   let section: 'head' | 'spare' | 'map' = 'head';
   const spareRows: string[] = [];
   const mapRows: string[] = [];
@@ -67,7 +70,11 @@ export function parseLevel(text: string): Level {
     if (kv) {
       const [, key, value] = kv;
       if (key === 'name') name = value;
-      else if (key === 'pushes') pushes = Number(value);
+      else if (key === 'facing') {
+        const d = DIR_LETTERS.indexOf(value.trim().toUpperCase());
+        if (d < 0 || value.trim().length !== 1) throw new Error('facing must be N, E, S or W');
+        facing = d as Dir;
+      }
       else if (key === 'spare') section = 'spare';
       else if (key === 'map') section = 'map';
       else throw new Error(`Unknown level key "${key}"`);
@@ -78,7 +85,6 @@ export function parseLevel(text: string): Level {
     else throw new Error(`Unexpected line before spare/map: "${line}"`);
   }
 
-  if (!Number.isInteger(pushes) || pushes < 0) throw new Error('pushes must be a whole number');
   if (spareRows.length !== BLOCK || spareRows.some((r) => r.length !== BLOCK)) {
     throw new Error('spare must be 3 lines of 3 characters');
   }
@@ -116,5 +122,5 @@ export function parseLevel(text: string): Level {
     }
   }
 
-  return { name, pushes, start: { size, blocks, spare, entities, pushesLeft: pushes } };
+  return { name, facing, start: { size, blocks, spare, entities } };
 }

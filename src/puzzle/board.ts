@@ -20,7 +20,6 @@ export interface BoardState {
   blocks: Block[];
   spare: Block;
   entities: Entity[];
-  pushesLeft: number;
 }
 
 /**
@@ -64,7 +63,6 @@ export function cloneState(s: BoardState): BoardState {
     blocks: s.blocks.slice(),
     spare: s.spare,
     entities: s.entities.map((e) => ({ ...e })),
-    pushesLeft: s.pushesLeft,
   };
 }
 
@@ -127,12 +125,12 @@ export function moveBlockPos(bx: number, bz: number, size: number, p: Push): [nu
  * Push the spare (already rotated as wanted) into the board. Everything on the line
  * moves with it; whatever stood on the block that falls out wraps onto the block just
  * pushed in, in the same spot, or its centre if that spot is wall there.
- * Returns null when no pushes are left or the line does not slide.
+ * Returns null when the line does not slide.
  */
 export function applyPush(s: BoardState, p: Push): BoardState | null {
-  if (s.pushesLeft <= 0 || !isSlidingLine(p.index) || p.index >= s.size) return null;
+  if (!isSlidingLine(p.index) || p.index >= s.size) return null;
   const { blocks, out } = slideBlocks(s.blocks, s.size, s.spare, p);
-  const next: BoardState = { ...cloneState(s), blocks, spare: out, pushesLeft: s.pushesLeft - 1 };
+  const next: BoardState = { ...cloneState(s), blocks, spare: out };
   for (const e of next.entities) {
     const bx = Math.floor(e.x / BLOCK);
     const bz = Math.floor(e.z / BLOCK);
