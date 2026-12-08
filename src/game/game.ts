@@ -437,8 +437,13 @@ export class Game {
     return true;
   }
 
-  /** An enemy sees the player along a straight, open line of tiles within sight range. */
+  /**
+   * An enemy sees the player when she is on one of the 8 tiles around the player (the 3 × 3
+   * block, so just round a corner counts), or along a straight, open line of tiles within
+   * sight range.
+   */
   private sees(e: Entity, p: Entity) {
+    if (Math.abs(e.x - p.x) <= 1 && Math.abs(e.z - p.z) <= 1) return true;
     if (e.x !== p.x && e.z !== p.z) return false;
     const n = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
     if (n > AI.sightRange) return false;

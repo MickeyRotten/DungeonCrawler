@@ -70,6 +70,15 @@ describe('game', () => {
     expect(s).toMatchObject(spot); // she has given up and stays where she is
   });
 
+  test('an enemy just round a corner (in the 3 x 3 block around the player) sees her', () => {
+    // The slime is diagonal to the player, with walls on both sides of the corner.
+    const l = parseLevel(`name: Corner\nmap:\n#####\n#@..#\n##S##\n#>###`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    g.tick(0.05);
+    expect(g.s.actors.get(s.id)!.alert).toBe(AI.giveUp);
+  });
+
   test('an enemy who sees the player down a corridor comes for her', () => {
     const l = parseLevel(`name: Line\nmap:\n#######\n#@...S#\n#>#####`);
     const g = new Game(l);
