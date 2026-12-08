@@ -34,6 +34,8 @@ describe('game', () => {
     const g = new Game(level);
     g.s.entities = g.s.entities.filter((e) => e.kind !== 'varena');
     const before = g.s.seen.filter(Boolean).length;
+    // Down the start corridor to the corner, where a new corridor opens up.
+    g.step(0);
     g.step(0);
     g.step(0);
     const after = g.s.seen.filter(Boolean).length;

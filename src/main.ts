@@ -1,7 +1,7 @@
 // Entry point: wires the game rules, the 3D view, the HUD and the controls together.
 
 import { Game } from './game/game';
-import { parseLevel } from './world/level';
+import { blockErrors, parseLevel } from './world/level';
 import { View } from './render/view';
 import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
@@ -63,6 +63,11 @@ const game: Game = new Game(parseLevel(levelText), {
 
 function start() {
   game.reset();
+  // A hand-built level that breaks the 3 × 3 block rules still plays, but says what's wrong.
+  for (const problem of blockErrors(game.s.level)) {
+    console.warn(`Level: ${problem}`);
+    game.s.log.unshift(`Level problem: ${problem}`);
+  }
   const p = game.player;
   showEnd(null);
   queued = null;

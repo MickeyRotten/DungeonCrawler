@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { distances, isFloor, parseLevel } from '../src/world/level';
+import { blockErrors, distances, isFloor, parseLevel } from '../src/world/level';
 
 const text = readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8');
 const level = parseLevel(text);
@@ -9,6 +9,10 @@ const level = parseLevel(text);
 describe('the first level', () => {
   const p = level.entities.find((e) => e.kind === 'player')!;
   const dist = distances(level, p.x, p.z);
+
+  test('is built of 3 x 3 blocks that join up', () => {
+    expect(blockErrors(level)).toEqual([]);
+  });
 
   test('is walled in all round', () => {
     for (let x = 0; x < level.width; x++) {
@@ -76,6 +80,18 @@ describe('the level parser', () => {
     expect(isFloor(l, 2, 1)).toBe(true);
     expect(isFloor(l, 9, 9)).toBe(false); // outside the map is wall
   });
+  test('checks the 3 x 3 block rules', () => {
+    const blocks = (rows: string[]) => blockErrors(parseLevel(map(rows)));
+    // Two corridor blocks joined east-west, then a room between two corridors.
+    expect(blocks(['######', '#@..>#', '######'])).toEqual([]);
+    expect(blocks(['#########', '#########', '#########', '###...###', '#@.....>#', '###...###', '#########', '#########', '#########'])).toEqual([]);
+    expect(blocks(['#######', '#@..>#.', '#######'])[0]).toMatch(/whole number of 3 × 3 blocks/);
+    expect(blocks(['######', '#@.#>#', '######'])[0]).toMatch(/east side runs into a wall/);
+    expect(blocks(['.#####', '#@..>#', '######'])[0]).toMatch(/needs wall corners/);
+    expect(blocks(['#.####', '#@..>#', '######'])[0]).toMatch(/north side opens off the map/);
+    expect(blocks(['...', '.@>', '...'])[0]).toMatch(/room can't be on the edge/);
+  });
+
   test('rejects broken maps', () => {
     expect(() => parseLevel(map(['####', '#..#', '####']))).toThrow(/player/);
     expect(() => parseLevel(map(['#####', '#@>>#', '#####']))).toThrow(/stairs/);
