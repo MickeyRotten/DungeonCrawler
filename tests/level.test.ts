@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { distances, isFloor, parseLevel } from '../src/world/level';
+import { blockErrors, distances, isFloor, parseLevel } from '../src/world/level';
 
 const text = readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8');
 const level = parseLevel(text);
@@ -9,6 +9,10 @@ const level = parseLevel(text);
 describe('the first level', () => {
   const p = level.entities.find((e) => e.kind === 'player')!;
   const dist = distances(level, p.x, p.z);
+
+  test('is built of 3 x 3 blocks that join up', () => {
+    expect(blockErrors(level)).toEqual([]);
+  });
 
   test('is walled in all round', () => {
     for (let x = 0; x < level.width; x++) {
@@ -27,13 +31,22 @@ describe('the first level', () => {
     });
   });
 
-  test('is a maze: corridors one tile wide, with dead ends', () => {
+  test('is a maze: corridors one tile wide, a few 3 x 3 rooms, and dead ends', () => {
+    /** Every tile of the w × h area at x, z is floor. */
+    const allOpen = (x: number, z: number, w: number, h: number) => {
+      for (let dz = 0; dz < h; dz++) for (let dx = 0; dx < w; dx++) if (!isFloor(level, x + dx, z + dz)) return false;
+      return true;
+    };
+    const rooms: [number, number][] = [];
+    for (let z = 0; z < level.height - 2; z++) for (let x = 0; x < level.width - 2; x++) if (allOpen(x, z, 3, 3)) rooms.push([x, z]);
+    expect(rooms.length).toBeGreaterThanOrEqual(1);
     let deadEnds = 0;
     for (let z = 0; z < level.height - 1; z++) {
       for (let x = 0; x < level.width - 1; x++) {
-        // No 2 × 2 open squares: there are no rooms, only corridors.
-        const open = [isFloor(level, x, z), isFloor(level, x + 1, z), isFloor(level, x, z + 1), isFloor(level, x + 1, z + 1)];
-        expect(open.every(Boolean)).toBe(false);
+        // Open 2 × 2 squares only inside the rooms: everywhere else it's one-tile corridors.
+        if (allOpen(x, z, 2, 2)) {
+          expect(rooms.some(([rx, rz]) => x >= rx && x + 1 <= rx + 2 && z >= rz && z + 1 <= rz + 2)).toBe(true);
+        }
         if (isFloor(level, x, z)) {
           const exits = [[0, -1], [1, 0], [0, 1], [-1, 0]].filter(([dx, dz]) => isFloor(level, x + dx, z + dz)).length;
           if (exits === 1) deadEnds++;
@@ -67,6 +80,18 @@ describe('the level parser', () => {
     expect(isFloor(l, 2, 1)).toBe(true);
     expect(isFloor(l, 9, 9)).toBe(false); // outside the map is wall
   });
+  test('checks the 3 x 3 block rules', () => {
+    const blocks = (rows: string[]) => blockErrors(parseLevel(map(rows)));
+    // Two corridor blocks joined east-west, then a room between two corridors.
+    expect(blocks(['######', '#@..>#', '######'])).toEqual([]);
+    expect(blocks(['#########', '#########', '#########', '###...###', '#@.....>#', '###...###', '#########', '#########', '#########'])).toEqual([]);
+    expect(blocks(['#######', '#@..>#.', '#######'])[0]).toMatch(/whole number of 3 × 3 blocks/);
+    expect(blocks(['######', '#@.#>#', '######'])[0]).toMatch(/east side runs into a wall/);
+    expect(blocks(['.#####', '#@..>#', '######'])[0]).toMatch(/needs wall corners/);
+    expect(blocks(['#.####', '#@..>#', '######'])[0]).toMatch(/north side opens off the map/);
+    expect(blocks(['...', '.@>', '...'])[0]).toMatch(/room can't be on the edge/);
+  });
+
   test('rejects broken maps', () => {
     expect(() => parseLevel(map(['####', '#..#', '####']))).toThrow(/player/);
     expect(() => parseLevel(map(['#####', '#@>>#', '#####']))).toThrow(/stairs/);

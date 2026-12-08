@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { AI } from '../src/game/content';
 import { Game } from '../src/game/game';
 import { parseLevel } from '../src/world/level';
 
@@ -33,6 +34,8 @@ describe('game', () => {
     const g = new Game(level);
     g.s.entities = g.s.entities.filter((e) => e.kind !== 'varena');
     const before = g.s.seen.filter(Boolean).length;
+    // Down the start corridor to the corner, where a new corridor opens up.
+    g.step(0);
     g.step(0);
     g.step(0);
     const after = g.s.seen.filter(Boolean).length;
@@ -46,8 +49,44 @@ describe('game', () => {
     const l = parseLevel(`name: Bend\nmap:\n#####\n#@#S#\n#.#.#\n#...#\n##>##`);
     const g = new Game(l);
     const s = g.s.entities.find((e) => e.kind === 'slime')!;
-    for (let t = 0; t < 20 && Math.abs(s.x - 1) + Math.abs(s.z - 1) > 1; t += 0.05) g.tick(0.05);
-    expect(Math.abs(s.x - 1) + Math.abs(s.z - 1)).toBe(1);
+    const a = g.s.actors.get(s.id)!;
+    // She hasn't seen the player (a wall is in the way), so she stays put.
+    for (let t = 0; t < 5; t += 0.05) g.tick(0.05);
+    expect(s).toMatchObject({ x: 3, z: 1 });
+    // Once she has, she follows around the bend, keeping the player in mind for a while.
+    a.alert = AI.giveUp;
+    for (let t = 0; t < AI.giveUp - 0.1; t += 0.05) g.tick(0.05);
+    expect(s).not.toMatchObject({ x: 3, z: 1 });
+  });
+
+  test('an enemy who loses sight of the player gives up the chase after a few seconds', () => {
+    const l = parseLevel(`name: Bend\nmap:\n#####\n#@#S#\n#.#.#\n#...#\n##>##`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    const a = g.s.actors.get(s.id)!;
+    a.alert = AI.giveUp;
+    for (let t = 0; t < AI.giveUp + 0.1; t += 0.05) g.tick(0.05);
+    expect(a.alert).toBe(0);
+    const spot = { x: s.x, z: s.z };
+    for (let t = 0; t < 5; t += 0.05) g.tick(0.05);
+    expect(s).toMatchObject(spot); // she has given up and stays where she is
+  });
+
+  test('an enemy just round a corner (in the 3 x 3 block around the player) sees her', () => {
+    // The slime is diagonal to the player, with walls on both sides of the corner.
+    const l = parseLevel(`name: Corner\nmap:\n#####\n#@..#\n##S##\n#>###`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    g.tick(0.05);
+    expect(g.s.actors.get(s.id)!.alert).toBe(AI.giveUp);
+  });
+
+  test('an enemy who sees the player down a corridor comes for her', () => {
+    const l = parseLevel(`name: Line\nmap:\n#######\n#@...S#\n#>#####`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    for (let t = 0; t < 10 && s.x > 2; t += 0.05) g.tick(0.05);
+    expect(s.x).toBe(2);
   });
 });
 

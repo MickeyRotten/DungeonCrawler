@@ -92,14 +92,23 @@ export const PLAYER = {
 };
 
 export const AI = {
-  /** Enemies chase the player when within this many steps of walking (around corners, not through walls). */
-  chaseRange: 6,
-  /** How many tiles down a corridor the player sees, and so maps. Matches the fog. */
+  /**
+   * How many tiles down a corridor the player sees, and so maps. Matches the fog.
+   * Enemies see the same distance: an enemy starts chasing when the player is in a straight,
+   * open line from her within this many tiles.
+   */
   sightRange: 5,
+  /** Seconds an enemy keeps chasing after losing sight of the player before she gives up. */
+  giveUp: 3,
   /** Seconds an enemy waits after stepping next to the player before charging. */
   firstAttackDelay: 0.35,
   idleRecheck: 0.5,
   jitter: 0.15,
+  /**
+   * How much an attack bar winds up: 0 fills at a steady speed, 1 starts from a standstill.
+   * At 0.5 it starts at half speed and ends at one and a half times the speed.
+   */
+  windUp: 0.5,
   /** The perfect block window never starts in this first share of the attack bar. */
   windowEarliest: 0.3,
 };

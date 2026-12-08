@@ -10,6 +10,12 @@
 //
 // Characters: # wall, . floor, @ player start, > stairs, G goblin, S slime, C chest, V Varena.
 // Every map line must be the same length. Anything outside the map counts as wall.
+//
+// Real levels are drawn in 3 × 3 blocks (see blockErrors), which keeps them easy to build
+// by hand. Small test maps in the tests don't need to be.
+
+/** Tiles per block side. */
+export const BLOCK = 3;
 
 export type Dir = 0 | 1 | 2 | 3; // N E S W
 export const DX = [0, 1, 0, -1] as const;
@@ -96,6 +102,74 @@ export function parseLevel(text: string): Level {
     if (entities.filter((e) => e.kind === kind).length !== 1) throw new Error(`level needs exactly one ${kind}`);
   }
   return { name, facing, width, height: rows.length, floor, entities };
+}
+
+/**
+ * Checks that a level is built of 3 × 3 blocks, and returns what is wrong (empty if all is
+ * well). Each block is one of:
+ *   corridor  wall corners, a floor centre, and each edge middle either open or closed:
+ *             #.#   ###   #.#
+ *             ...   #..   #.#   (a crossroads, a dead-end turn, a straight)
+ *             #.#   ###   #.#
+ *   room      all nine tiles floor
+ *   solid     all nine tiles wall (filler)
+ * A corridor's open edge must meet an open edge of the block next to it (or a room), so
+ * no corridor runs into a wall. Rooms can't sit on the edge of the map.
+ * Entities (@ > G S C V) count as floor.
+ */
+export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>): string[] {
+  const errors: string[] = [];
+  if (level.width % BLOCK || level.height % BLOCK) {
+    return [`the map must be a whole number of 3 × 3 blocks (it is ${level.width} × ${level.height} tiles)`];
+  }
+  const bw = level.width / BLOCK;
+  const bh = level.height / BLOCK;
+  type Kind = 'corridor' | 'room' | 'solid' | 'bad';
+  const kinds: Kind[][] = [];
+  const at = (bx: number, bz: number, lx: number, lz: number) => isFloor(level, bx * BLOCK + lx, bz * BLOCK + lz);
+  const where = (bx: number, bz: number) => `block ${bx + 1} across, ${bz + 1} down`;
+  for (let bz = 0; bz < bh; bz++) {
+    kinds.push([]);
+    for (let bx = 0; bx < bw; bx++) {
+      let open = 0;
+      for (let lz = 0; lz < BLOCK; lz++) for (let lx = 0; lx < BLOCK; lx++) if (at(bx, bz, lx, lz)) open++;
+      const corners = [at(bx, bz, 0, 0), at(bx, bz, 2, 0), at(bx, bz, 0, 2), at(bx, bz, 2, 2)];
+      let kind: Kind;
+      if (open === 9) kind = 'room';
+      else if (open === 0) kind = 'solid';
+      else if (corners.some(Boolean)) kind = 'bad';
+      else if (!at(bx, bz, 1, 1)) kind = 'bad';
+      else kind = 'corridor';
+      if (kind === 'bad') {
+        errors.push(`${where(bx, bz)}: needs wall corners and a floor centre (or all floor for a room)`);
+      }
+      if (kind === 'room' && (bx === 0 || bz === 0 || bx === bw - 1 || bz === bh - 1)) {
+        errors.push(`${where(bx, bz)}: a room can't be on the edge of the map`);
+      }
+      kinds[bz].push(kind);
+    }
+  }
+  for (let bz = 0; bz < bh; bz++) {
+    for (let bx = 0; bx < bw; bx++) {
+      if (kinds[bz][bx] !== 'corridor') continue;
+      for (let d = 0; d < 4; d++) {
+        if (!at(bx, bz, 1 + DX[d], 1 + DZ[d])) continue;
+        const nx = bx + DX[d];
+        const nz = bz + DZ[d];
+        const side = ['north', 'east', 'south', 'west'][d];
+        if (nx < 0 || nz < 0 || nx >= bw || nz >= bh) {
+          errors.push(`${where(bx, bz)}: its ${side} side opens off the map`);
+          continue;
+        }
+        const k = kinds[nz][nx];
+        if (k === 'room' || k === 'bad') continue;
+        if (k === 'solid' || !at(nx, nz, 1 - DX[d], 1 - DZ[d])) {
+          errors.push(`${where(bx, bz)}: its ${side} side runs into a wall (open the facing side of ${where(nx, nz)}, or close this one)`);
+        }
+      }
+    }
+  }
+  return errors;
 }
 
 /**

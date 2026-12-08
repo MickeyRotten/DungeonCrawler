@@ -14,11 +14,32 @@ export interface Actor {
   stun: number;
   /** Where this attack's perfect block window starts, as a share of the bar. */
   win: number;
+  /**
+   * Seconds she keeps chasing: reset to AI.giveUp whenever she sees the player, counting
+   * down while she can't. At 0 she has given up (or never noticed the player).
+   */
+  alert: number;
 }
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
 export function chargeOf(a: Actor, attackTime: number): number | null {
-  return a.charge === null ? null : Math.min(1, a.charge / attackTime);
+  return a.charge === null ? null : windUp(Math.min(1, a.charge / attackTime));
+}
+
+/**
+ * The wind-up: how full the bar is after a share of the attack time. It starts slow and
+ * speeds up (half steady, half accelerating), but still fills in exactly the attack time.
+ */
+export function windUp(t: number): number {
+  const k = AI.windUp;
+  return (1 - k) * t + k * t * t;
+}
+
+/** The reverse of windUp: the share of the attack time at which the bar is this full. */
+export function windUpTime(fill: number): number {
+  const k = AI.windUp;
+  if (k === 0) return fill;
+  return (-(1 - k) + Math.sqrt((1 - k) ** 2 + 4 * k * fill)) / (2 * k);
 }
 
 /** True while the bar is inside its perfect block / safe dodge window. */
@@ -73,8 +94,8 @@ export interface Feedback {
   swung?(): void;
   /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
   enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing', damage: number): void;
-  /** A blow landed: in full, on a held shield, or on a perfect block. saved is how much the shield stopped. */
-  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, saved: number): void;
+  /** A blow landed: in full, on a held shield, or on a perfect block. taken is the damage that got through. */
+  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, taken: number): void;
   /** Space was pressed in an attack's window: a perfect block. */
   perfectBlock?(): void;
   dodged?(): void;
@@ -108,7 +129,7 @@ export class Game {
     const entities = this.level.entities.map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1 });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1, alert: 0 });
     }
     this.s = {
       level: this.level,
@@ -224,7 +245,7 @@ export class Game {
         this.fb.dodged?.();
       } else {
         this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', 0);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', def.damage);
         this.say(TEXT.opportunity(def.name, def.damage));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
@@ -406,13 +427,29 @@ export class Game {
       this.s.counter = PLAYER.counterTime;
       this.s.counterTarget = e.id;
     }
-    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, def.damage - dmg);
+    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, dmg);
     this.say(
       how === 'perfect' ? TEXT.perfect(def.name, dmg) : how === 'guard' ? TEXT.guarded(def.name, dmg) : TEXT.enemyHit(def.name, dmg),
     );
     if (this.s.morale > 0) return false;
     this.s.morale = 0;
     this.finish(false);
+    return true;
+  }
+
+  /**
+   * An enemy sees the player when she is on one of the 8 tiles around the player (the 3 × 3
+   * block, so just round a corner counts), or along a straight, open line of tiles within
+   * sight range.
+   */
+  private sees(e: Entity, p: Entity) {
+    if (Math.abs(e.x - p.x) <= 1 && Math.abs(e.z - p.z) <= 1) return true;
+    if (e.x !== p.x && e.z !== p.z) return false;
+    const n = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
+    if (n > AI.sightRange) return false;
+    const sx = Math.sign(p.x - e.x);
+    const sz = Math.sign(p.z - e.z);
+    for (let k = 1; k < n; k++) if (!isFloor(this.level, e.x + sx * k, e.z + sz * k)) return false;
     return true;
   }
 
@@ -443,6 +480,7 @@ export class Game {
       const def = ENEMIES[e.kind];
       const a = this.s.actors.get(e.id)!;
       const dist = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
+      a.alert = this.sees(e, p) ? AI.giveUp : Math.max(0, a.alert - dt);
 
       // Charging: the bar fills, then the blow lands on whoever is still next to her.
       if (a.charge !== null) {
@@ -473,12 +511,12 @@ export class Game {
         changed = true;
         continue;
       }
-      // Chase along the maze's corridors: step to whichever neighbouring tile is one
-      // step closer to the player by walking distance.
+      // Chase along the maze's corridors while she still has the player in mind: step to
+      // whichever neighbouring tile is one step closer to the player by walking distance.
       toPlayer ??= distances(this.level, p.x, p.z);
       const w = this.level.width;
       const walk = toPlayer[e.z * w + e.x];
-      if (walk > 0 && walk <= AI.chaseRange) {
+      if (walk > 0 && a.alert > 0) {
         const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
         for (const d of order) {
           const nx = e.x + DX[d];

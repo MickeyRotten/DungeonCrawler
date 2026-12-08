@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { AI, ENEMIES, PLAYER } from '../src/game/content';
-import { Game, rollWindow } from '../src/game/game';
+import { Game, rollWindow, windUp, windUpTime } from '../src/game/game';
 import { parseLevel } from '../src/world/level';
 
 // A short corridor: floor behind the player, a goblin in front, one free tile behind her,
@@ -19,16 +19,18 @@ const WIN = 0.6;
 function duel(feedback = {}) {
   const g = new Game(level, feedback);
   const v = g.s.entities.find((e) => e.kind === 'goblin')!;
-  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0, win: WIN });
+  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0, win: WIN, alert: 0 });
   return { g, actor: g.s.actors.get(v.id)!, goblin: v };
 }
 /** Run the clock in small steps. */
 const run = (g: Game, seconds: number) => {
   for (let t = 0; t < seconds - 1e-9; t += 0.01) g.tick(0.01);
 };
-const beforeWindow = G.attackTime * WIN - 0.05;
-const insideWindow = G.attackTime * (WIN + G.blockWindow / 2);
-const afterWindow = G.attackTime * (WIN + G.blockWindow) + 0.03;
+/** Seconds into the attack at which the bar is this full (it winds up, so not a straight line). */
+const at = (fill: number) => G.attackTime * windUpTime(fill);
+const beforeWindow = at(WIN) - 0.05;
+const insideWindow = at(WIN + G.blockWindow / 2);
+const afterWindow = at(WIN + G.blockWindow) + 0.03;
 const perfectHit = Math.round(G.damage * (1 - PLAYER.perfectShield));
 const guardedHit = Math.round(G.damage * (1 - PLAYER.guardShield));
 
@@ -39,6 +41,14 @@ describe('combat', () => {
     expect(g.s.morale).toBe(PLAYER.morale);
     run(g, 0.1);
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
+  });
+
+  test('the bar winds up: slow at first, faster at the end, full on time', () => {
+    expect(windUp(0)).toBe(0);
+    expect(windUp(1)).toBe(1);
+    expect(windUp(0.5)).toBeLessThan(0.5);
+    expect(windUp(0.1) - windUp(0)).toBeLessThan(windUp(1) - windUp(0.9));
+    for (const f of [0.1, 0.3, 0.6, 0.9]) expect(windUp(windUpTime(f))).toBeCloseTo(f);
   });
 
   test('the window moves around, but never into the first 30% of the bar', () => {
