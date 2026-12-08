@@ -1,7 +1,7 @@
 // Entry point: wires the game rules, the 3D view, the HUD and the controls together.
 
 import { Game } from './game/game';
-import { parseLevel } from './puzzle/level';
+import { parseLevel } from './world/level';
 import { View } from './render/view';
 import { renderBars } from './ui/bars';
 import { flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
@@ -49,18 +49,8 @@ const game: Game = new Game(parseLevel(levelText), {
       }
     }, 120);
   },
-  entitiesChanged: () => view.syncSprites(game.s.board),
+  entitiesChanged: () => view.syncSprites(game.s.entities),
   vanished: () => flash(true),
-  pushed: (before, push, after) => view.startSlide(before, push, after),
-  modeChanged: (mode) => {
-    view.setMap(mode === 'map');
-    if (mode === 'map') view.placeSpare(game.s.board, game.pushList[game.s.slot]);
-    else {
-      // The player may have ridden a push: glide back down to wherever they are now.
-      const p = game.player;
-      view.snap(p.x, p.z, game.s.yaw);
-    }
-  },
   ended: (win) => setTimeout(() => showEnd(win), win ? 250 : 500),
   hudChanged: () => renderHud(game.s),
 });
@@ -70,10 +60,9 @@ function start() {
   const p = game.player;
   showEnd(null);
   queued = null;
-  view.setMap(false);
-  view.buildBoard(game.s.board);
+  view.buildWorld(game.s.level, game.s.entities);
   view.clearSprites();
-  view.syncSprites(game.s.board);
+  view.syncSprites(game.s.entities);
   view.snap(p.x, p.z, game.s.yaw);
   renderHud(game.s);
 }
@@ -89,24 +78,12 @@ function act(k: string) {
     if (k === 'r') start();
     return;
   }
-  if (k === 'r' && s.mode === 'map') {
-    start();
-    game.toggleMap();
-    return;
-  }
   if (view.busy) {
     queued = k;
     return;
   }
-  if (k === 'm') return game.toggleMap();
-  if (s.mode === 'map') {
-    if (k === 'a' || k === 'w') game.selectSlot(-1);
-    else if (k === 'd' || k === 's') game.selectSlot(1);
-    else if (k === 'q' || k === 'e') game.rotateSpare(k === 'e');
-    else if (k === 'f' || k === 'b') game.push();
-    if (k !== 'f') view.placeSpare(game.s.board, game.pushList[game.s.slot]);
-    return;
-  }
+  if (k === 'm' || (k === 'esc' && s.mode === 'map')) return game.toggleMap();
+  if (s.mode === 'map') return;
   if (k === 'q' || k === 'e') game.turn(k === 'e');
   else if (k === 'w') game.step(0);
   else if (k === 'd') game.step(1);
@@ -117,16 +94,13 @@ function act(k: string) {
 }
 
 const KEYS: Record<string, string> = {
-  w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', f: 'f', m: 'm', r: 'r', tab: 'm', enter: 'f', ' ': 'b',
+  w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', f: 'f', m: 'm', r: 'r', tab: 'm', escape: 'esc', enter: 'f', ' ': 'b',
   arrowup: 'w', arrowdown: 's', arrowleft: 'q', arrowright: 'e',
 };
 
 addEventListener('keydown', (ev) => {
   if ((ev.target as HTMLElement).closest?.('button') && (ev.key === 'Enter' || ev.key === ' ')) return;
-  let k = KEYS[ev.key.toLowerCase()];
-  // In the map view, left and right arrows choose the slot instead of turning.
-  if (game.s.mode === 'map' && ev.key === 'ArrowLeft') k = 'a';
-  if (game.s.mode === 'map' && ev.key === 'ArrowRight') k = 'd';
+  const k = KEYS[ev.key.toLowerCase()];
   if (game.s.dialogue.length) {
     ev.preventDefault();
     act('any');

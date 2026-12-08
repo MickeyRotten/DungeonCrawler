@@ -1,19 +1,7 @@
-// Game rules: walking, bumping, fighting, enemy AI and the top-down push mode.
+// Game rules: walking, bumping, fighting, enemy AI, and which tiles the player has seen.
 // No drawing happens here; the game tells its `Feedback` listener what happened.
 
-import { DX, DZ, type Dir } from '../puzzle/blocks';
-import {
-  type BoardState,
-  type Entity,
-  type Push,
-  allPushes,
-  applyPush,
-  cloneState,
-  isFloor,
-  player,
-  rotateSpare,
-} from '../puzzle/board';
-import type { Level } from '../puzzle/level';
+import { DX, DZ, type Dir, type Entity, type Level, distances, isFloor } from '../world/level';
 import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
 
 export interface Actor {
@@ -43,7 +31,10 @@ export type Mode = 'walk' | 'map';
 
 export interface GameState {
   level: Level;
-  board: BoardState;
+  /** Everything on the map right now, the player and the stairs included. */
+  entities: Entity[];
+  /** One flag per tile: true once the player has seen it. The map (M) shows only these. */
+  seen: boolean[];
   facing: Dir;
   /** Camera yaw in radians, kept unwrapped so turns always animate the short way. */
   yaw: number;
@@ -60,10 +51,6 @@ export interface GameState {
   log: string[];
   over: null | 'win' | 'lose';
   mode: Mode;
-  /** Selected push slot in map mode (index into allPushes). */
-  slot: number;
-  /** Pushes made since the level started. There is no limit. */
-  pushCount: number;
   dialogue: string[];
   /** Who is speaking the current dialogue, if anyone. */
   talkingTo: number | null;
@@ -84,7 +71,6 @@ export interface Feedback {
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
-  pushed?(before: BoardState, push: Push, after: BoardState): void;
   modeChanged?(mode: Mode): void;
   ended?(win: boolean): void;
   hudChanged?(): void;
@@ -95,28 +81,27 @@ const jitter = () => 1 - AI.jitter + Math.random() * AI.jitter * 2;
 
 export class Game {
   s!: GameState;
-  private pushes: Push[];
   private fb: Feedback = {};
 
   constructor(
     private level: Level,
     feedback: Feedback = {},
   ) {
-    this.pushes = allPushes(level.start.size);
     this.reset();
     // Listen only once set up, so no feedback fires from inside the constructor.
     this.fb = feedback;
   }
 
   reset() {
-    const board = cloneState(this.level.start);
+    const entities = this.level.entities.map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
-    for (const e of board.entities) {
+    for (const e of entities) {
       if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false, stun: 0 });
     }
     this.s = {
       level: this.level,
-      board,
+      entities,
+      seen: this.level.floor.map(() => false),
       facing: this.level.facing,
       yaw: -this.level.facing * (Math.PI / 2),
       morale: PLAYER.morale,
@@ -129,20 +114,15 @@ export class Game {
       log: [],
       over: null,
       mode: 'walk',
-      slot: 0,
-      pushCount: 0,
       dialogue: [],
       talkingTo: null,
     };
+    this.reveal();
     this.say(TEXT.opening);
   }
 
-  get pushList(): Push[] {
-    return this.pushes;
-  }
-
   get player(): Entity {
-    return player(this.s.board);
+    return this.s.entities.find((e) => e.kind === 'player')!;
   }
 
   get paused(): boolean {
@@ -158,11 +138,35 @@ export class Game {
   // ---------- walking ----------
 
   private entityAt(x: number, z: number): Entity | undefined {
-    return this.s.board.entities.find((e) => e.x === x && e.z === z && e.kind !== 'player' && e.kind !== 'stairs');
+    return this.s.entities.find((e) => e.x === x && e.z === z && e.kind !== 'player' && e.kind !== 'stairs');
+  }
+
+  /**
+   * Mark what the player can see as explored: the tiles around them, and down each of
+   * the four corridors as far as the view reaches, with the walls along the way.
+   */
+  private reveal() {
+    const { width, height } = this.level;
+    const p = this.player;
+    const mark = (x: number, z: number) => {
+      if (x >= 0 && z >= 0 && x < width && z < height) this.s.seen[z * width + x] = true;
+    };
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) mark(p.x + dx, p.z + dz);
+    for (let d = 0; d < 4; d++) {
+      for (let k = 1; k <= AI.sightRange; k++) {
+        const x = p.x + DX[d] * k;
+        const z = p.z + DZ[d] * k;
+        mark(x, z);
+        if (!isFloor(this.level, x, z)) break;
+        // Side walls and side openings along the corridor.
+        mark(x + DZ[d], z + DX[d]);
+        mark(x - DZ[d], z - DX[d]);
+      }
+    }
   }
 
   private stairs(): Entity {
-    return this.s.board.entities.find((e) => e.kind === 'stairs')!;
+    return this.s.entities.find((e) => e.kind === 'stairs')!;
   }
 
   turn(right: boolean) {
@@ -180,7 +184,7 @@ export class Game {
     const d = ((this.s.facing + rel) % 4) as Dir;
     const nx = p.x + DX[d];
     const nz = p.z + DZ[d];
-    if (!isFloor(this.s.board, nx, nz)) {
+    if (!isFloor(this.level, nx, nz)) {
       this.say(TEXT.wall);
       this.fb.bumped?.(d, 0.12);
       return;
@@ -196,6 +200,7 @@ export class Game {
     const charging = this.adjacentEnemies().filter(({ a }) => a.charge !== null);
     p.x = nx;
     p.z = nz;
+    this.reveal();
     for (const { e, a, def } of charging) {
       if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
       const safe = inWindow(a, def.attackTime, def.blockWindow);
@@ -231,7 +236,7 @@ export class Game {
       return;
     }
     if (e.kind === 'chest') {
-      this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
+      this.s.entities = this.s.entities.filter((q) => q !== e);
       const heal = Math.min(PLAYER.chestHeal, this.s.maxMorale - this.s.morale);
       this.s.morale += heal;
       this.fb.entitiesChanged?.();
@@ -251,7 +256,7 @@ export class Game {
       // Varena's lesson is over: she vanishes and the way is open.
       const id = this.s.talkingTo;
       this.s.talkingTo = null;
-      this.s.board.entities = this.s.board.entities.filter((e) => e.id !== id);
+      this.s.entities = this.s.entities.filter((e) => e.id !== id);
       this.fb.vanished?.();
       this.fb.entitiesChanged?.();
       this.say(TEXT.varenaGone);
@@ -286,7 +291,7 @@ export class Game {
 
   /** An enemy at 0 morale runs away. Returns her parting line. */
   private rout(e: Entity): string {
-    this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
+    this.s.entities = this.s.entities.filter((q) => q !== e);
     this.s.actors.delete(e.id);
     this.fb.entitiesChanged?.();
     return isEnemy(e.kind) ? ENEMIES[e.kind].death : '';
@@ -333,7 +338,7 @@ export class Game {
     const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
     this.fb.bumped?.(d, 0.2);
     const st = this.stairs();
-    const wall = !isFloor(this.s.board, tx, tz);
+    const wall = !isFloor(this.level, tx, tz);
     const thing = wall ? undefined : this.entityAt(tx, tz);
     if (!wall && !thing && !(tx === st.x && tz === st.z)) {
       e.x = tx;
@@ -356,7 +361,7 @@ export class Game {
   adjacentEnemies() {
     const p = this.player;
     const out: { e: Entity; a: Actor; def: (typeof ENEMIES)[keyof typeof ENEMIES] }[] = [];
-    for (const e of this.s.board.entities) {
+    for (const e of this.s.entities) {
       if (!isEnemy(e.kind) || Math.abs(e.x - p.x) + Math.abs(e.z - p.z) !== 1) continue;
       out.push({ e, a: this.s.actors.get(e.id)!, def: ENEMIES[e.kind] });
     }
@@ -373,7 +378,8 @@ export class Game {
     const p = this.player;
     const st = this.stairs();
     let changed = false;
-    for (const e of this.s.board.entities) {
+    let toPlayer: Int32Array | undefined;
+    for (const e of this.s.entities) {
       if (!isEnemy(e.kind)) continue;
       const def = ENEMIES[e.kind];
       const a = this.s.actors.get(e.id)!;
@@ -419,16 +425,19 @@ export class Game {
         changed = true;
         continue;
       }
-      if (dist <= AI.chaseRange) {
-        const opts: [number, number][] = [];
-        if (e.x !== p.x) opts.push([Math.sign(p.x - e.x), 0]);
-        if (e.z !== p.z) opts.push([0, Math.sign(p.z - e.z)]);
-        if (Math.random() < 0.5) opts.reverse();
-        for (const [dx, dz] of opts) {
-          const nx = e.x + dx;
-          const nz = e.z + dz;
+      // Chase along the maze's corridors: step to whichever neighbouring tile is one
+      // step closer to the player by walking distance.
+      toPlayer ??= distances(this.level, p.x, p.z);
+      const w = this.level.width;
+      const walk = toPlayer[e.z * w + e.x];
+      if (walk > 0 && walk <= AI.chaseRange) {
+        const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+        for (const d of order) {
+          const nx = e.x + DX[d];
+          const nz = e.z + DZ[d];
+          if (toPlayer[nz * w + nx] !== walk - 1) continue;
           const blocked =
-            !isFloor(this.s.board, nx, nz) ||
+            !isFloor(this.level, nx, nz) ||
             this.entityAt(nx, nz) ||
             (nx === p.x && nz === p.z) ||
             (nx === st.x && nz === st.z);
@@ -454,65 +463,13 @@ export class Game {
     this.fb.ended?.(win);
   }
 
-  // ---------- top-down push mode ----------
+  // ---------- the map ----------
 
+  /** Open or close the map. The world pauses while it is open. */
   toggleMap() {
     if (this.s.over || this.s.dialogue.length) return;
     this.s.mode = this.s.mode === 'map' ? 'walk' : 'map';
     this.fb.modeChanged?.(this.s.mode);
     this.fb.hudChanged?.();
   }
-
-  selectSlot(delta: number) {
-    if (this.s.mode !== 'map') return;
-    const order = slotRing(this.s.board.size, this.pushes);
-    const at = order.indexOf(this.s.slot);
-    this.s.slot = order[(at + delta + order.length) % order.length];
-    this.fb.hudChanged?.();
-  }
-
-  rotateSpare(right: boolean) {
-    if (this.s.mode !== 'map') return;
-    this.s.board = rotateSpare(this.s.board, right ? 1 : 3);
-    this.fb.hudChanged?.();
-  }
-
-  push(): boolean {
-    if (this.s.mode !== 'map') return false;
-    const push = this.pushes[this.s.slot];
-    const before = this.s.board;
-    const after = applyPush(before, push);
-    if (!after) return false;
-    this.s.pushCount++;
-    this.s.board = after;
-    // Enemies that moved need a fresh approach before attacking.
-    this.s.counter = 0;
-    this.s.counterTarget = null;
-    for (const a of this.s.actors.values()) {
-      a.charge = null;
-      a.blocked = false;
-      a.cd = AI.firstAttackDelay;
-    }
-    this.fb.pushed?.(before, push, after);
-    this.fb.hudChanged?.();
-    const p = this.player;
-    const st = this.stairs();
-    if (p.x === st.x && p.z === st.z) this.finish(true);
-    return true;
-  }
-}
-
-/** Push slots in order around the board, clockwise from the top-left. */
-export function slotRing(size: number, pushes: Push[]): number[] {
-  const find = (axis: 'row' | 'col', index: number, fromStart: boolean) =>
-    pushes.findIndex((p) => p.axis === axis && p.index === index && p.fromStart === fromStart);
-  const lines: number[] = [];
-  for (let i = 1; i < size; i += 2) lines.push(i);
-  const back = [...lines].reverse();
-  return [
-    ...lines.map((i) => find('col', i, true)), // top edge, left to right
-    ...lines.map((i) => find('row', i, false)), // right edge, top to bottom
-    ...back.map((i) => find('col', i, false)), // bottom edge, right to left
-    ...back.map((i) => find('row', i, true)), // left edge, bottom to top
-  ];
 }
