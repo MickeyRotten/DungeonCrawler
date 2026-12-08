@@ -18,7 +18,23 @@ export interface Actor {
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
 export function chargeOf(a: Actor, attackTime: number): number | null {
-  return a.charge === null ? null : Math.min(1, a.charge / attackTime);
+  return a.charge === null ? null : windUp(Math.min(1, a.charge / attackTime));
+}
+
+/**
+ * The wind-up: how full the bar is after a share of the attack time. It starts slow and
+ * speeds up (half steady, half accelerating), but still fills in exactly the attack time.
+ */
+export function windUp(t: number): number {
+  const k = AI.windUp;
+  return (1 - k) * t + k * t * t;
+}
+
+/** The reverse of windUp: the share of the attack time at which the bar is this full. */
+export function windUpTime(fill: number): number {
+  const k = AI.windUp;
+  if (k === 0) return fill;
+  return (-(1 - k) + Math.sqrt((1 - k) ** 2 + 4 * k * fill)) / (2 * k);
 }
 
 /** True while the bar is inside its perfect block / safe dodge window. */

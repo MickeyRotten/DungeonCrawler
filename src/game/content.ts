@@ -100,6 +100,11 @@ export const AI = {
   firstAttackDelay: 0.35,
   idleRecheck: 0.5,
   jitter: 0.15,
+  /**
+   * How much an attack bar winds up: 0 fills at a steady speed, 1 starts from a standstill.
+   * At 0.5 it starts at half speed and ends at one and a half times the speed.
+   */
+  windUp: 0.5,
   /** The perfect block window never starts in this first share of the attack bar. */
   windowEarliest: 0.3,
 };
