@@ -62,14 +62,14 @@ export interface Feedback {
   bumped?(dir: Dir, amount: number): void;
   swung?(): void;
   /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
-  enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing'): void;
+  enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing', damage: number): void;
   /** A blow landed. If it was blocked, saved is how much damage the shield stopped. */
   enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean, saved: number): void;
   /** Space was pressed: good says whether it caught an attack window. */
   blockRaised?(good: boolean): void;
   dodged?(): void;
   /** A shield bash pushed an enemy back, or slammed her into something and stunned her. */
-  bashed?(id: number, slammed: boolean): void;
+  bashed?(id: number, slammed: boolean, damage: number): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
@@ -290,7 +290,7 @@ export class Game {
       this.s.counterTarget = null;
     }
     actor.morale -= dmg;
-    this.fb.enemyStruck?.(e.id, how);
+    this.fb.enemyStruck?.(e.id, how, dmg);
     const msg =
       how === 'counter'
         ? TEXT.counterHit(def.name, dmg)
@@ -356,12 +356,12 @@ export class Game {
       e.z = tz;
       a.cd = def.moveEvery;
       this.say(TEXT.bashPush(def.name));
-      this.fb.bashed?.(e.id, false);
+      this.fb.bashed?.(e.id, false, 0);
     } else {
       const what = wall ? 'wall' : thing ? (isEnemy(thing.kind) ? ENEMIES[thing.kind].name.toLowerCase() : thing.kind) : 'stairs';
       a.morale -= PLAYER.bashDamage;
       a.stun = PLAYER.stunTime;
-      this.fb.bashed?.(e.id, true);
+      this.fb.bashed?.(e.id, true, PLAYER.bashDamage);
       const msg = TEXT.bashSlam(def.name, what, PLAYER.bashDamage);
       this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
     }
