@@ -1,4 +1,4 @@
-// The HTML layer over the 3D view: HP, message log, compass, dialogue,
+// The HTML layer over the 3D view: morale, message log, compass, dialogue,
 // end screen and the map-view bar.
 
 import { TEXT } from '../game/content';
@@ -10,8 +10,8 @@ const DIRS = ['N', 'E', 'S', 'W'];
 const escape = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 export function renderHud(s: GameState) {
-  $('hpb').style.width = `${(s.hp / s.max) * 100}%`;
-  $('hpt').textContent = `${s.hp} / ${s.max} HP`;
+  $('hpb').style.width = `${(s.morale / s.maxMorale) * 100}%`;
+  $('hpt').textContent = `${s.morale} / ${s.maxMorale} morale`;
   $('comp').textContent = DIRS[s.facing];
   $('log').innerHTML = s.log
     .slice(0, 5)
@@ -43,6 +43,24 @@ export function flash(big = false) {
       f.classList.remove(cls);
     }),
   );
+}
+
+/** A comic-style word that pops up in the middle of the screen: BLOCK!, COUNTER! and so on. */
+export function pop(word: string) {
+  const el = $('pop');
+  el.textContent = word;
+  el.classList.remove('on');
+  void el.getBoundingClientRect();
+  el.classList.add('on');
+}
+
+/** Raise the shield: a solid block, or a fumbled one that wobbles. */
+export function raiseShield(good: boolean) {
+  const sh = $('shield');
+  sh.classList.remove('up', 'fumble');
+  void sh.getBoundingClientRect();
+  sh.classList.add(good ? 'up' : 'fumble');
+  setTimeout(() => sh.classList.remove('up', 'fumble'), good ? 420 : 600);
 }
 
 export function swing() {

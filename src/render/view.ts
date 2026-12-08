@@ -156,6 +156,20 @@ export class View {
     resize();
   }
 
+  /**
+   * Where an enemy's head is on screen, in CSS pixels of the view, or null when it is
+   * behind the camera, off screen, or the map view is up.
+   */
+  headOnScreen(id: number): { x: number; y: number } | null {
+    const s = this.sprites.get(id);
+    if (!s || this.mapT > 0.05) return null;
+    const h = SPRITES[s.kind as keyof typeof SPRITES]!.height;
+    const v = new THREE.Vector3(s.mesh.position.x, h + 0.06, s.mesh.position.z).project(this.camera);
+    if (v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.95) return null;
+    const el = this.renderer.domElement;
+    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+  }
+
   get busy(): boolean {
     return this.anim !== null || this.slide !== null || Math.abs(this.mapT - this.mapTarget) > 1e-3;
   }

@@ -19,12 +19,19 @@
           <rect x="42" y="160" width="16" height="44" rx="4" fill="#aaa" stroke="#000" stroke-width="6"></rect>
           <circle cx="50" cy="208" r="9" fill="#555" stroke="#000" stroke-width="6"></circle>
         </svg>
+        <svg class="shield" id="shield" viewBox="0 0 120 150" aria-hidden="true">
+          <path d="M60 6 112 24v44c0 36-22 62-52 76C30 130 8 104 8 68V24z" fill="#ddd" stroke="#000" stroke-width="7" stroke-linejoin="round"></path>
+          <path d="M60 20 98 33v35c0 27-16 47-38 58C38 115 22 95 22 68V33z" fill="none" stroke="#555" stroke-width="5"></path>
+          <path d="M60 22v100M26 62h68" stroke="#555" stroke-width="5"></path>
+        </svg>
+        <div class="bars" id="bars"></div>
+        <div class="pop" id="pop" aria-live="polite"></div>
         <div class="flash" id="flash"></div>
         <div class="comp" id="comp">S</div>
 
         <div class="mapbar" id="mapbar" hidden>
           <div class="nm"><span id="pushes"></span> · <span id="treasure"></span></div>
-          <div class="sm">◀ ▶ / A D choose where · Q E turn the spare · F or Space push · R reset · M back</div>
+          <div class="sm">◀ ▶ / A D choose where · Q E turn the spare · F push · R reset · M back</div>
           <div class="mapbtns">
             <button data-k="a" aria-label="Previous slot">◀</button>
             <button data-k="q" aria-label="Turn spare left">⟲</button>
@@ -38,7 +45,7 @@
         <div class="pad" id="pad" aria-label="Touch controls">
           <button data-k="q">Q</button><button data-k="w">W</button><button data-k="e">E</button>
           <button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
-          <button data-k="m">Map</button><button class="f" data-k="f">F</button><span></span>
+          <button data-k="m">Map</button><button class="f" data-k="f">F</button><button data-k="b" class="b">Block</button>
         </div>
 
         <div class="dlg" id="dlg" role="dialog" aria-live="polite">
@@ -58,7 +65,7 @@
         </div>
         <div class="box logw">
           <ol id="log"></ol>
-          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · M map · bump to interact</div>
+          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · Space block · M map · bump to interact</div>
         </div>
       </div>
     </div>

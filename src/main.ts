@@ -3,7 +3,8 @@
 import { Game } from './game/game';
 import { parseLevel } from './puzzle/level';
 import { View } from './render/view';
-import { flash, renderHud, showEnd, swing } from './ui/hud';
+import { renderBars } from './ui/bars';
+import { flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
 import levelText from './levels/01-first-descent.txt?raw';
 
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
@@ -19,11 +20,23 @@ const game: Game = new Game(parseLevel(levelText), {
     view.moveTo(p.x, p.z, game.s.yaw, 165, { d, amt });
   },
   swung: swing,
-  enemyStruck: (id) => view.strike(id),
-  enemyAttacked: (id, dx, dz) => {
+  enemyStruck: (id, countered) => {
+    view.strike(id);
+    if (countered) pop('Counter!');
+  },
+  blockRaised: (good) => raiseShield(good),
+  dodged: (perfect) => {
+    if (perfect) pop('Perfect dodge!');
+  },
+  enemyAttacked: (id, dx, dz, blocked) => {
     view.lunge(id, dx, dz);
+    if (blocked) pop('Block!');
     setTimeout(() => {
       if (game.s.over) return;
+      if (blocked) {
+        raiseShield(true);
+        return;
+      }
       flash();
       // Recoil away from the attacker, unless the camera is already moving.
       const d = [0, 1, 2, 3].find((i) => [0, 1, 0, -1][i] === dx && [-1, 0, 1, 0][i] === dz);
@@ -87,7 +100,7 @@ function act(k: string) {
     if (k === 'a' || k === 'w') game.selectSlot(-1);
     else if (k === 'd' || k === 's') game.selectSlot(1);
     else if (k === 'q' || k === 'e') game.rotateSpare(k === 'e');
-    else if (k === 'f') game.push();
+    else if (k === 'f' || k === 'b') game.push();
     if (k !== 'f') view.placeSpare(game.s.board, game.pushList[game.s.slot]);
     return;
   }
@@ -97,10 +110,11 @@ function act(k: string) {
   else if (k === 's') game.step(2);
   else if (k === 'a') game.step(3);
   else if (k === 'f') game.attack();
+  else if (k === 'b') game.block();
 }
 
 const KEYS: Record<string, string> = {
-  w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', f: 'f', m: 'm', r: 'r', tab: 'm', enter: 'f', ' ': 'f',
+  w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', f: 'f', m: 'm', r: 'r', tab: 'm', enter: 'f', ' ': 'b',
   arrowup: 'w', arrowdown: 's', arrowleft: 'q', arrowright: 'e',
 };
 
@@ -129,6 +143,7 @@ for (const id of ['pad', 'mapbar']) {
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));
 document.getElementById('again')!.addEventListener('click', start);
 
+const bars = document.getElementById('bars')!;
 let last = 0;
 function frame(ts: number) {
   const dt = Math.min(0.05, (ts - (last || ts)) / 1000);
@@ -136,7 +151,10 @@ function frame(ts: number) {
   const wasBusy = view.busy;
   game.tick(dt);
   view.frame(dt, ts, game.s);
-  document.getElementById('sword')!.style.opacity = game.s.attackCd > 0 ? '0.55' : '1';
+  const sword = document.getElementById('sword')!;
+  sword.style.opacity = game.s.attackCd > 0 ? '0.55' : '1';
+  sword.classList.toggle('counter', game.s.counter > 0);
+  renderBars(game.s, view, bars);
   if (wasBusy && !view.busy && queued) {
     const k = queued;
     queued = null;
@@ -147,3 +165,6 @@ function frame(ts: number) {
 
 start();
 requestAnimationFrame(frame);
+
+// Development only: lets test scripts reach the game from the browser console.
+if (import.meta.env.DEV) Object.assign(window, { game });

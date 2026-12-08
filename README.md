@@ -5,16 +5,18 @@ with TypeScript, three.js and Vite. The full design lives in the design brief (a
 
 ## Playing
 
-- **First person:** W/S move, A/D strafe, Q/E turn, F or Space attack, walk into things to interact.
+- **First person:** W/S move, A/D strafe, Q/E turn, F attack, Space block, walk into things to interact.
+- **Combat:** an enemy next to you winds up her blow with a bar above her head (pinned to the screen edge when she is beside or behind you). The striped end of the bar is the window: Space there blocks most of the damage and makes your next hit within 2 s count double; stepping away there is a perfect dodge (+1 morale). Blocking too early fumbles the shield for a moment. Your health is morale.
 - **Map view (M):** the world pauses and the camera rises to a flat diagram of the board. A/D or the
-  arrow keys choose where the spare goes in, Q/E turn it, F or Space pushes, R resets the level, M goes back.
+  arrow keys choose where the spare goes in, Q/E turn it, F pushes, R resets the level, M goes back.
 
 ## What is here so far
 
 - `src/main.ts` – starts the game and connects the pieces below.
 - `src/game/` – game rules (walking, fighting, enemy AI, the map view) and all text and numbers (`content.ts`).
 - `src/render/view.ts` – the three.js view: corridors, paper-doll sprites, the map diagram and sliding blocks.
-- `src/ui/hud.ts` – HP, message log, dialogue and end screen.
+- `src/ui/hud.ts` – morale, message log, dialogue, pop-up words and end screen.
+- `src/ui/bars.ts` – the enemies' attack bars.
 - `public/img/` – images copied from the prototype. `reference/prototype.html` is the original prototype, kept for reference.
 - `src/puzzle/` – the puzzle rules, with no graphics:
   - `blocks.ts` – block shapes (straight, turn, T-junction, crossroads) and rotation.

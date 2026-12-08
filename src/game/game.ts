@@ -17,11 +17,24 @@ import type { Level } from '../puzzle/level';
 import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
 
 export interface Actor {
-  hp: number;
+  morale: number;
   /** Seconds until the enemy acts next; null until first set. */
   cd: number | null;
-  /** True once the enemy has waited out its first-attack delay next to the player. */
-  ready: boolean;
+  /** Seconds into the current attack, or null when not charging. The attack bar is charge / attackTime. */
+  charge: number | null;
+  /** The player blocked this attack in its window; it lands softened. */
+  blocked: boolean;
+}
+
+/** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
+export function chargeOf(a: Actor, attackTime: number): number | null {
+  return a.charge === null ? null : Math.min(1, a.charge / attackTime);
+}
+
+/** True while the bar is inside its block / perfect dodge window. */
+export function inWindow(a: Actor, attackTime: number, window: number): boolean {
+  const c = chargeOf(a, attackTime);
+  return c !== null && c >= 1 - window;
 }
 
 export type Mode = 'walk' | 'map';
@@ -32,11 +45,14 @@ export interface GameState {
   facing: Dir;
   /** Camera yaw in radians, kept unwrapped so turns always animate the short way. */
   yaw: number;
-  hp: number;
-  max: number;
+  morale: number;
+  maxMorale: number;
   attackCd: number;
+  /** Seconds the shield stays stuck after a badly timed block. */
+  blockLock: number;
+  /** Seconds left in which an attack counts double, after a good block. */
+  counter: number;
   actors: Map<number, Actor>;
-  /** Explored flag per board block position, plus the spare's. Moves with the blocks. */
   log: string[];
   over: null | 'win' | 'lose';
   mode: Mode;
@@ -54,8 +70,11 @@ export interface Feedback {
   moved?(): void;
   bumped?(dir: Dir, amount: number): void;
   swung?(): void;
-  enemyStruck?(id: number): void;
-  enemyAttacked?(id: number, dx: number, dz: number): void;
+  enemyStruck?(id: number, countered: boolean): void;
+  enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean): void;
+  /** Space was pressed: good says whether it caught an attack window. */
+  blockRaised?(good: boolean): void;
+  dodged?(perfect: boolean): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
@@ -87,16 +106,18 @@ export class Game {
     const board = cloneState(this.level.start);
     const actors = new Map<number, Actor>();
     for (const e of board.entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { hp: ENEMIES[e.kind].hp, cd: null, ready: false });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false });
     }
     this.s = {
       level: this.level,
       board,
       facing: this.level.facing,
       yaw: -this.level.facing * (Math.PI / 2),
-      hp: PLAYER.hp,
-      max: PLAYER.hp,
+      morale: PLAYER.morale,
+      maxMorale: PLAYER.morale,
       attackCd: 0,
+      blockLock: 0,
+      counter: 0,
       actors,
       log: [],
       over: null,
@@ -163,8 +184,24 @@ export class Game {
       this.bump(e);
       return;
     }
+    // Enemies charging at the player's old tile miss if the player is no longer next to them.
+    const charging = this.adjacentEnemies().filter(({ a }) => a.charge !== null);
     p.x = nx;
     p.z = nz;
+    for (const { e, a, def } of charging) {
+      if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
+      const perfect = inWindow(a, def.attackTime, def.blockWindow);
+      a.charge = null;
+      a.blocked = false;
+      a.cd = def.recover;
+      if (perfect) {
+        this.s.morale = Math.min(this.s.maxMorale, this.s.morale + PLAYER.perfectDodge);
+        this.say(TEXT.perfectDodge(def.name));
+      } else {
+        this.say(TEXT.dodged(def.name));
+      }
+      this.fb.dodged?.(perfect);
+    }
     this.fb.moved?.();
     this.fb.hudChanged?.();
     const st = this.stairs();
@@ -180,8 +217,8 @@ export class Game {
     }
     if (e.kind === 'chest') {
       this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
-      const heal = Math.min(PLAYER.chestHeal, this.s.max - this.s.hp);
-      this.s.hp += heal;
+      const heal = Math.min(PLAYER.chestHeal, this.s.maxMorale - this.s.morale);
+      this.s.morale += heal;
       this.fb.entitiesChanged?.();
       this.say(TEXT.chest(heal));
       return;
@@ -222,11 +259,13 @@ export class Game {
     }
     const def = ENEMIES[e.kind];
     const actor = this.s.actors.get(e.id)!;
-    const dmg = rnd(...PLAYER.damage);
-    actor.hp -= dmg;
-    this.fb.enemyStruck?.(e.id);
-    let msg = TEXT.playerHit(def.name, dmg);
-    if (actor.hp <= 0) {
+    const countered = this.s.counter > 0;
+    const dmg = rnd(...PLAYER.damage) * (countered ? 2 : 1);
+    this.s.counter = 0;
+    actor.morale -= dmg;
+    this.fb.enemyStruck?.(e.id, countered);
+    let msg = countered ? TEXT.counterHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
+    if (actor.morale <= 0) {
       this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
       this.s.actors.delete(e.id);
       msg += ` ${def.death}`;
@@ -235,10 +274,38 @@ export class Game {
     this.say(msg);
   }
 
+  /** Raise the shield. Works only inside an attack's block window; too early and it sticks for a moment. */
+  block() {
+    if (this.paused || this.s.blockLock > 0) return;
+    const caught = this.adjacentEnemies().filter(
+      ({ a, def }) => !a.blocked && inWindow(a, def.attackTime, def.blockWindow),
+    );
+    for (const { a } of caught) a.blocked = true;
+    if (caught.length === 0) {
+      this.s.blockLock = PLAYER.fumble;
+      this.say(TEXT.fumble);
+    }
+    this.fb.blockRaised?.(caught.length > 0);
+    this.fb.hudChanged?.();
+  }
+
+  /** Enemies on the four tiles around the player. */
+  adjacentEnemies() {
+    const p = this.player;
+    const out: { e: Entity; a: Actor; def: (typeof ENEMIES)[keyof typeof ENEMIES] }[] = [];
+    for (const e of this.s.board.entities) {
+      if (!isEnemy(e.kind) || Math.abs(e.x - p.x) + Math.abs(e.z - p.z) !== 1) continue;
+      out.push({ e, a: this.s.actors.get(e.id)!, def: ENEMIES[e.kind] });
+    }
+    return out;
+  }
+
   // ---------- real time ----------
 
   tick(dt: number) {
     this.s.attackCd = Math.max(0, this.s.attackCd - dt);
+    this.s.blockLock = Math.max(0, this.s.blockLock - dt);
+    this.s.counter = Math.max(0, this.s.counter - dt);
     if (this.paused) return;
     const p = this.player;
     const st = this.stairs();
@@ -247,29 +314,38 @@ export class Game {
       if (!isEnemy(e.kind)) continue;
       const def = ENEMIES[e.kind];
       const a = this.s.actors.get(e.id)!;
-      if (a.cd === null) a.cd = 0.5 + Math.random() * 0.6;
-      a.cd -= dt;
-      if (a.cd > 0) continue;
       const dist = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
-      if (dist === 1) {
-        if (!a.ready) {
-          a.ready = true;
-          a.cd = AI.firstAttackDelay;
-          continue;
-        }
-        const dmg = rnd(...def.damage);
-        this.s.hp -= dmg;
-        a.cd = def.attackEvery * jitter();
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z);
-        this.say(TEXT.enemyHit(def.name, dmg));
-        if (this.s.hp <= 0) {
-          this.s.hp = 0;
+
+      // Charging: the bar fills, then the blow lands on whoever is still next to her.
+      if (a.charge !== null) {
+        a.charge += dt;
+        if (a.charge < def.attackTime) continue;
+        const blocked = a.blocked;
+        a.charge = null;
+        a.blocked = false;
+        a.cd = def.recover * jitter();
+        if (dist !== 1) continue;
+        const dmg = blocked ? Math.round(def.damage * (1 - PLAYER.shield)) : def.damage;
+        this.s.morale -= dmg;
+        if (blocked) this.s.counter = PLAYER.counterTime;
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked);
+        this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
+        if (this.s.morale <= 0) {
+          this.s.morale = 0;
           this.finish(false);
           return;
         }
         continue;
       }
-      a.ready = false;
+
+      if (a.cd === null) a.cd = 0.5 + Math.random() * 0.6;
+      a.cd -= dt;
+      if (a.cd > 0) continue;
+      if (dist === 1) {
+        a.charge = 0;
+        changed = true;
+        continue;
+      }
       if (dist <= AI.chaseRange) {
         const opts: [number, number][] = [];
         if (e.x !== p.x) opts.push([Math.sign(p.x - e.x), 0]);
@@ -290,7 +366,9 @@ export class Game {
             break;
           }
         }
-        a.cd = def.moveEvery * jitter();
+        // Arriving next to the player: a short beat before the first attack starts charging.
+        const near = Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1;
+        a.cd = near ? AI.firstAttackDelay : def.moveEvery * jitter();
       } else {
         a.cd = AI.idleRecheck;
       }
@@ -335,7 +413,11 @@ export class Game {
     this.s.pushCount++;
     this.s.board = after;
     // Enemies that moved need a fresh approach before attacking.
-    for (const a of this.s.actors.values()) a.ready = false;
+    for (const a of this.s.actors.values()) {
+      a.charge = null;
+      a.blocked = false;
+      a.cd = AI.firstAttackDelay;
+    }
     this.fb.pushed?.(before, push, after);
     this.fb.hudChanged?.();
     const p = this.player;
