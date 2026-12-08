@@ -67,7 +67,18 @@ describe('the data files the editor writes', () => {
 
   test('a number out of range is reported in plain words', () => {
     const odd = structuredClone(ENEMY_DATA);
-    odd.goblin.blockWindow = 0.9;
-    expect(enemyProblems('goblin', odd).join(' ')).toContain('The perfect block window must be from 5 to 70 %.');
+    odd.goblin.parryWindow = 0.9;
+    expect(enemyProblems('goblin', odd).join(' ')).toContain('The parry window must be from 0.05 to 0.5 seconds.');
+  });
+
+  test('pauses and the parry window must make sense together', () => {
+    const odd = structuredClone(ENEMY_DATA);
+    odd.goblin.pauseMin = 2;
+    odd.goblin.pauseMax = 1;
+    odd.goblin.parryWindow = 0.4;
+    odd.goblin.attackTime = 0.3;
+    const all = enemyProblems('goblin', odd).join(' ');
+    expect(all).toContain('longest pause');
+    expect(all).toContain('parry window can’t be longer');
   });
 });

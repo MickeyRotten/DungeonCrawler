@@ -6,7 +6,7 @@ import { View } from './render/view';
 import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
-import { blockedPrompt, flash, kick, pop, raiseShield, renderHint, renderHud, showEnd, swing } from './ui/hud';
+import { flash, kick, parryPrompt, pop, renderHint, renderHud, showEnd, swing } from './ui/hud';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
 
@@ -58,29 +58,32 @@ const game: Game = new Game(floors[startFloor], {
   },
   swung: swing,
   enemyStruck: (id, how, damage) => {
-    view.strike(id, how === 'glancing' ? 0.35 : 1);
+    view.strike(id);
     slash(view, id, how);
     damageNumber(view, id, damage, how);
-    if (how === 'counter') pop('Counter!');
   },
-  perfectBlock: () => raiseShield(),
+  parried: (id, pips, of, staggered) => {
+    view.strike(id, 0.4);
+    parryPrompt(pips, of);
+    if (staggered) pop('Staggered!');
+  },
   dodged: () => pop('Dodge!'),
-  bashed: (id, slammed, damage) => {
+  kicked: (id, how, damage) => {
     kick();
-    if (damage > 0) damageNumber(view, id, damage, 'clean');
-    pop(slammed ? 'Stunned!' : 'Kick!');
-    if (slammed) view.strike(id);
+    if (id === null) return;
+    if (damage > 0) damageNumber(view, id, damage, how === 'flySlam' ? 'staggered' : 'hit');
+    if (how === 'still') pop("Won't budge!");
+    else pop(how === 'slam' ? 'Stunned!' : how === 'flySlam' ? 'Crash!' : 'Kick!');
+    if (how === 'slam' || how === 'flySlam') view.strike(id);
   },
-  enemyAttacked: (id, dx, dz, how, taken) => {
+  crashed: (id, damage) => {
+    view.strike(id);
+    damageNumber(view, id, damage, 'staggered');
+  },
+  enemyAttacked: (id, dx, dz) => {
     view.lunge(id, dx, dz);
-    const blocked = how !== 'hit';
-    if (blocked) blockedPrompt(how === 'perfect', taken);
     setTimeout(() => {
       if (game.s.over) return;
-      if (blocked) {
-        raiseShield();
-        return;
-      }
       flash();
       // Recoil away from the attacker, unless the camera is already moving.
       const d = [0, 1, 2, 3].find((i) => [0, 1, 0, -1][i] === dx && [-1, 0, 1, 0][i] === dz);
@@ -134,8 +137,9 @@ function act(k: string) {
     if (k === 'r') start();
     return;
   }
-  // Space raises the shield at once, even mid-step: blocking must never wait.
-  if (k === 'b' && s.mode === 'walk') return game.block();
+  // Fighting keys act at once, even mid-step: a parry or a kick must never wait.
+  if (k === 'f' && s.mode === 'walk') return game.attack();
+  if (k === 'b' && s.mode === 'walk') return game.kick();
   if (view.busy) {
     queued = k;
     return;
@@ -147,8 +151,6 @@ function act(k: string) {
   else if (k === 'd') game.step(1);
   else if (k === 's') game.step(2);
   else if (k === 'a') game.step(3);
-  else if (k === 'f') game.attack();
-  else if (k === 'b') game.block();
 }
 
 const KEYS: Record<string, string> = {
@@ -166,28 +168,14 @@ addEventListener('keydown', (ev) => {
   }
   if (!k) return;
   ev.preventDefault();
-  if (k === 'b' && ev.repeat) return; // holding Space keeps the shield up; only a fresh press counts
+  if ((k === 'b' || k === 'f') && ev.repeat) return; // holding a key doesn't keep swinging or kicking
   act(k);
 });
-// Letting go of Space (or leaving the window) lowers the shield.
-addEventListener('keyup', (ev) => {
-  if (KEYS[ev.key.toLowerCase()] === 'b') game.release();
-});
-addEventListener('blur', () => game.release());
-
-// The touch Block button works like Space: press and hold to keep the shield up.
-const padBlock = document.querySelector<HTMLButtonElement>('#pad [data-k="b"]')!;
-padBlock.addEventListener('pointerdown', (ev) => {
-  ev.preventDefault();
-  padBlock.setPointerCapture(ev.pointerId);
-  act('b');
-});
-for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) padBlock.addEventListener(t, () => game.release());
 
 for (const id of ['pad', 'mapbar']) {
   document.getElementById(id)!.addEventListener('click', (ev) => {
     const b = (ev.target as HTMLElement).closest('button');
-    if (b?.dataset.k && b.dataset.k !== 'b') act(b.dataset.k);
+    if (b?.dataset.k) act(b.dataset.k);
   });
 }
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));
@@ -203,10 +191,10 @@ function frame(ts: number) {
   view.frame(dt, ts, game.s);
   const sword = document.getElementById('sword')!;
   sword.style.opacity = game.s.attackCd > 0 ? '0.7' : '1';
-  sword.classList.toggle('counter', game.s.counter > 0);
+  const staggered = game.staggeredAhead;
+  sword.classList.toggle('big', staggered);
   renderBars(game.s, view, bars);
-  renderHint(game.s);
-  document.getElementById('shield')!.classList.toggle('held', game.s.guard && game.s.mode === 'walk');
+  renderHint(game.s, staggered);
   renderDamage(view, ts);
   renderSlash(view, ts);
   if (wasBusy && !view.busy && queued) {

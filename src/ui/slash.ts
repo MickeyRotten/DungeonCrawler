@@ -1,8 +1,7 @@
 // A quick slash mark drawn across an enemy when the sword hits her. The sword itself only
 // nudges, so this is what sells the attack:
-//   glancing  short, grey
-//   clean     white
-//   counter   long and white, with a glow
+//   hit        white
+//   staggered  long and white, with a glow
 // Driven here frame by frame, so it also shows with "reduce motion" on.
 
 import type { View } from '../render/view';
@@ -31,7 +30,7 @@ export function slash(view: View, id: number, kind: HitKind) {
   const top = view.bodyOnScreen(id, 1);
   const box = layer().getBoundingClientRect();
   const height = mid && top ? 2 * (mid.y - top.y) : box.height * 0.4;
-  const len = height * (kind === 'glancing' ? 0.75 : kind === 'counter' ? 1.4 : 1.1);
+  const len = height * (kind === 'staggered' ? 1.4 : 1.1);
   // Alternate the direction, so a flurry of hits reads as separate cuts.
   flip = !flip;
   const angle = (flip ? -32 : 212) + (Math.random() - 0.5) * 16;

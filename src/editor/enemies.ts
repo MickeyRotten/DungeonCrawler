@@ -16,10 +16,12 @@ let selected = Object.keys(live.enemies)[0] ?? '';
 
 const NUMBERS: { key: keyof typeof ENEMY_LIMITS; label: string; help: string; step: number; scale?: number }[] = [
   { key: 'morale', label: 'Morale (health)', help: 'Damage she can take before she runs away.', step: 1 },
-  { key: 'damage', label: 'Damage', help: 'Morale you lose when her attack lands and you don’t block.', step: 1 },
-  { key: 'attackTime', label: 'Attack time (seconds)', help: 'How long her attack bar takes to fill. Lower is faster and harder.', step: 0.05 },
-  { key: 'blockWindow', label: 'Perfect block window (% of the bar)', help: 'The size of the striped part of her bar. Bigger is easier.', step: 1, scale: 100 },
-  { key: 'recover', label: 'Rest after attacking (seconds)', help: 'Her pause after each attack before she winds up the next.', step: 0.05 },
+  { key: 'damage', label: 'Damage', help: 'Morale you lose when her blow lands.', step: 1 },
+  { key: 'attackTime', label: 'Wind-up (seconds)', help: 'How long her attack bar takes to fill before the blow lands. Lower is faster and harder.', step: 0.05 },
+  { key: 'parryWindow', label: 'Parry window (seconds)', help: 'The marked end of her bar: swing in it to parry, step away in it to dodge. Bigger is easier.', step: 0.01 },
+  { key: 'pauseMin', label: 'Shortest pause (seconds)', help: 'Her pause after each attack is a random time between the shortest and longest. Make them the same for a steady rhythm.', step: 0.05 },
+  { key: 'pauseMax', label: 'Longest pause (seconds)', help: 'See the shortest pause.', step: 0.05 },
+  { key: 'stagger', label: 'Stagger pips', help: 'Parries it takes to stagger her. Shown as pips under her bar.', step: 1 },
   { key: 'moveEvery', label: 'Step time (seconds)', help: 'Time between her steps when she chases you. Lower is faster.', step: 0.05 },
 ];
 
@@ -100,6 +102,12 @@ function form() {
     touch();
   });
 
+  const kickable = el('input', { type: 'checkbox', checked: e.kickable });
+  kickable.addEventListener('change', () => {
+    e.kickable = kickable.checked;
+    touch();
+  });
+
   const del = el('button', { type: 'button', textContent: 'Delete this enemy', className: 'danger' });
   del.onclick = () => remove(selected);
 
@@ -119,6 +127,7 @@ function form() {
             touch();
           }, { min: lim.min, max: lim.max, step: n.step, scale: n.scale }), n.help);
         }),
+        field('Kickable', kickable, 'Ticked: a kick shoves her back a tile. Unticked: a kick does nothing to her until she is staggered (then she flies like anyone).'),
       ),
     ),
     field('When you walk into her', bump, 'One line per row; the game picks one at random.'),
@@ -138,7 +147,7 @@ function make() {
   while (live.enemies[`enemy-${n}`]) n++;
   const id = `enemy-${n}`;
   live.enemies[id] = {
-    ...(base ? structuredClone(base) : { img: '', height: 0.7, morale: 6, damage: 2, attackTime: 1.5, blockWindow: 0.2, recover: 1, moveEvery: 1 }),
+    ...(base ? structuredClone(base) : { img: '', height: 0.7, morale: 12, damage: 2, attackTime: 0.5, parryWindow: 0.15, pauseMin: 1, pauseMax: 1.2, stagger: 3, kickable: true, moveEvery: 1 }),
     name: 'New Enemy',
     char,
     bump: ['She eyes you warily.'],

@@ -14,12 +14,14 @@ export interface Actor {
   morale: number;
   /** Seconds until the enemy acts next; null until first set. */
   cd: number | null;
-  /** Seconds into the current attack, or null when not charging. The attack bar is charge / attackTime. */
+  /** Seconds into the current wind-up, or null when not winding up. The attack bar is charge / attackTime. */
   charge: number | null;
   /** Seconds left stunned after a kick into a wall: she can't move or attack. */
   stun: number;
-  /** Where this attack's perfect block window starts, as a share of the bar. */
-  win: number;
+  /** Stagger pips filled: one per parry. When all her pips are full she is staggered. */
+  stagger: number;
+  /** Seconds left staggered: she can't attack or move, hits on her deal triple, and a kick sends her flying. */
+  staggered: number;
   /**
    * Seconds she keeps chasing: reset to AI.giveUp whenever she sees the player, counting
    * down while she can't. At 0 she has given up (or never noticed the player).
@@ -27,40 +29,26 @@ export interface Actor {
   alert: number;
 }
 
-/** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
+/** A fresh enemy, as she is before the fight. */
+export const newActor = (morale: number): Actor => ({ morale, cd: null, charge: null, stun: 0, stagger: 0, staggered: 0, alert: 0 });
+
+/** How full an enemy's attack bar is, 0 to 1, or null when she is not winding up. It fills at a steady speed. */
 export function chargeOf(a: Actor, attackTime: number): number | null {
-  return a.charge === null ? null : windUp(Math.min(1, a.charge / attackTime));
+  return a.charge === null ? null : Math.min(1, a.charge / attackTime);
 }
 
 /**
- * The wind-up: how full the bar is after a share of the attack time. It starts slow and
- * speeds up (half steady, half accelerating), but still fills in exactly the attack time.
+ * True in the parry window: the last `window` seconds of her wind-up, the marked end of her
+ * bar. A swing that starts now parries; a step away now dodges cleanly.
  */
-export function windUp(t: number): number {
-  const k = AI.windUp;
-  return (1 - k) * t + k * t * t;
-}
-
-/** The reverse of windUp: the share of the attack time at which the bar is this full. */
-export function windUpTime(fill: number): number {
-  const k = AI.windUp;
-  if (k === 0) return fill;
-  return (-(1 - k) + Math.sqrt((1 - k) ** 2 + 4 * k * fill)) / (2 * k);
-}
-
-/** True while the bar is inside its perfect block / safe dodge window. */
 export function inWindow(a: Actor, attackTime: number, window: number): boolean {
-  const c = chargeOf(a, attackTime);
-  return c !== null && c >= a.win && c <= a.win + window;
+  return a.charge !== null && attackTime - a.charge <= window + 1e-9;
 }
 
-/** Pick where a new attack's window sits: anywhere, but never in the first part of the bar. */
-export function rollWindow(window: number): number {
-  return AI.windowEarliest + Math.random() * Math.max(0, 1 - window - AI.windowEarliest);
+/** Her pause after an attack: a random time between her shortest and longest pause. */
+export function pauseOf(def: { pauseMin: number; pauseMax: number }): number {
+  return def.pauseMin + Math.random() * Math.max(0, def.pauseMax - def.pauseMin);
 }
-
-/** How a blow met the player: full in the face, on a held shield, or on a perfect block. */
-export type Guard = 'hit' | 'guard' | 'perfect';
 
 export type Mode = 'walk' | 'map';
 
@@ -91,14 +79,8 @@ export interface GameState {
   morale: number;
   maxMorale: number;
   attackCd: number;
-  /** Space is held: the shield is up. Blows land softened and the sword can't swing. */
-  guard: boolean;
-  /** Seconds since Space was last pressed (for the no-mashing rule). */
-  sinceTap: number;
-  /** Seconds left in which an attack counts double, or Space kicks, after a perfect block. */
-  counter: number;
-  /** The enemy whose blow was blocked: the one a kick hits. */
-  counterTarget: number | null;
+  /** Seconds before the player can kick again. */
+  kickCd: number;
   actors: Map<number, Actor>;
   log: string[];
   over: null | 'win' | 'lose';
@@ -108,20 +90,31 @@ export interface GameState {
   talkingTo: number | null;
 }
 
+/** What stopped a kicked enemy: its name (wall, chest, Goblin...) and, if it was an enemy, who. */
+interface Blocker {
+  what: string;
+  enemy?: Entity;
+}
+
+/** How a kick went: a shove back a tile, a shove into something (she's stunned), flying (staggered) and landing, flying into something, or nothing. */
+export type KickResult = 'push' | 'slam' | 'fly' | 'flySlam' | 'still';
+
 /** What the game reports to the screen. Every method is optional. */
 export interface Feedback {
   moved?(): void;
   bumped?(dir: Dir, amount: number): void;
   swung?(): void;
-  /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
-  enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing', damage: number): void;
-  /** A blow landed: in full, on a held shield, or on a perfect block. taken is the damage that got through. */
-  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, taken: number): void;
-  /** Space was pressed in an attack's window: a perfect block. */
-  perfectBlock?(): void;
+  /** The player hit an enemy: a plain hit, or a triple-damage hit on a staggered one. */
+  enemyStruck?(id: number, how: 'hit' | 'staggered', damage: number): void;
+  /** A swing in her window knocked her blow aside. `pips` filled of `of`; `staggered` if that filled them. */
+  parried?(id: number, pips: number, of: number, staggered: boolean): void;
+  /** A blow landed on the player for `taken` damage. */
+  enemyAttacked?(id: number, dx: number, dz: number, taken: number): void;
   dodged?(): void;
-  /** A kick pushed an enemy back, or slammed her into something and stunned her. */
-  bashed?(id: number, slammed: boolean, damage: number): void;
+  /** The boot went out: at nothing (id null), or at an enemy, with what happened and the damage dealt. */
+  kicked?(id: number | null, how: KickResult | 'air', damage: number): void;
+  /** Another enemy was hit by one kicked flying into her. */
+  crashed?(id: number, damage: number): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
@@ -133,7 +126,7 @@ export interface Feedback {
 }
 
 const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
-const jitter = () => 1 - AI.jitter + Math.random() * AI.jitter * 2;
+const jitter = () => 1 - AI.stepJitter + Math.random() * AI.stepJitter * 2;
 
 export class Game {
   s!: GameState;
@@ -158,7 +151,7 @@ export class Game {
     const entities = level.entities.filter((e) => e.kind !== 'player').map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1, alert: 0 });
+      if (isEnemy(e.kind)) actors.set(e.id, newActor(ENEMIES[e.kind].morale));
     }
     return { entities, actors, seen: level.floor.map(() => false) };
   }
@@ -193,10 +186,7 @@ export class Game {
       morale: PLAYER.morale,
       maxMorale: PLAYER.morale,
       attackCd: 0,
-      guard: false,
-      sinceTap: 99,
-      counter: 0,
-      counterTarget: null,
+      kickCd: 0,
       actors,
       log: [],
       over: null,
@@ -304,9 +294,6 @@ export class Game {
       entities: [me, ...next.entities],
       actors: next.actors,
       seen: next.seen,
-      guard: false,
-      counter: 0,
-      counterTarget: null,
     });
     // Face along the corridor if the stairs face a wall.
     if (!arriveUp && !isFloor(to, me.x + DX[this.s.facing], me.z + DZ[this.s.facing])) {
@@ -364,15 +351,15 @@ export class Game {
     this.reveal();
     for (const { e, a, def } of charging) {
       if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
-      const safe = inWindow(a, def.attackTime, def.blockWindow);
+      const safe = inWindow(a, def.attackTime, def.parryWindow);
       a.charge = null;
-      a.cd = def.recover;
+      a.cd = pauseOf(def);
       if (safe) {
         this.say(TEXT.dodged(def.name));
         this.fb.dodged?.();
       } else {
         this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', def.damage);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, def.damage);
         this.say(TEXT.opportunity(def.name, def.damage));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
@@ -425,41 +412,53 @@ export class Game {
     return this.s.dialogue.length > 0;
   }
 
+  /** The enemy right in front of the player, if there is one. */
+  private enemyAhead() {
+    const p = this.player;
+    const e = this.entityAt(p.x + DX[this.s.facing], p.z + DZ[this.s.facing]);
+    if (!e || !isEnemy(e.kind)) return undefined;
+    return { e, a: this.s.actors.get(e.id)!, def: ENEMIES[e.kind] };
+  }
+
+  /** True if the enemy in front is staggered: F hits for triple and Space kicks her flying. */
+  get staggeredAhead(): boolean {
+    return (this.enemyAhead()?.a.staggered ?? 0) > 0;
+  }
+
+  /**
+   * F: swing at whoever is in front. A swing that starts in her parry window knocks her blow
+   * aside (no damage either way) and fills one of her stagger pips. Any other swing hits, and
+   * doesn't stop her: a blow she is winding up still lands. A staggered enemy takes triple.
+   */
   attack() {
     if (this.paused || this.s.attackCd > 0) return;
-    if (this.s.guard) {
-      this.say(TEXT.guarding);
-      return;
-    }
     this.s.attackCd = PLAYER.attackCooldown;
     const p = this.player;
     const d = this.s.facing;
     this.fb.bumped?.(d, 0.18);
     this.fb.swung?.();
-    const e = this.entityAt(p.x + DX[d], p.z + DZ[d]);
-    if (!e || !isEnemy(e.kind)) {
-      this.say(e ? TEXT.wontHit : TEXT.swingEmpty);
+    const ahead = this.enemyAhead();
+    if (!ahead) {
+      this.say(this.entityAt(p.x + DX[d], p.z + DZ[d]) ? TEXT.wontHit : TEXT.swingEmpty);
       return;
     }
-    const def = ENEMIES[e.kind];
-    const actor = this.s.actors.get(e.id)!;
-    // Enemies are on guard: only a counter (right after blocking her) or a stun gets through.
-    const how = this.s.counter > 0 && this.s.counterTarget === e.id ? 'counter' : actor.stun > 0 ? 'clean' : 'glancing';
-    const dmg =
-      how === 'counter' ? rnd(...PLAYER.damage) * 2 : how === 'clean' ? rnd(...PLAYER.damage) : PLAYER.glancingDamage;
-    if (how === 'counter') {
-      this.s.counter = 0;
-      this.s.counterTarget = null;
+    const { e, a, def } = ahead;
+    if (a.staggered <= 0 && inWindow(a, def.attackTime, def.parryWindow)) {
+      a.charge = null;
+      a.cd = pauseOf(def);
+      a.stagger = Math.min(def.stagger, a.stagger + 1);
+      const staggered = a.stagger >= def.stagger;
+      if (staggered) a.staggered = PLAYER.staggerTime;
+      this.fb.parried?.(e.id, a.stagger, def.stagger, staggered);
+      this.say(staggered ? TEXT.staggered(def.name) : TEXT.parry(def.name, a.stagger, def.stagger));
+      return;
     }
-    actor.morale -= dmg;
-    this.fb.enemyStruck?.(e.id, how, dmg);
-    const msg =
-      how === 'counter'
-        ? TEXT.counterHit(def.name, dmg)
-        : how === 'clean'
-          ? TEXT.playerHit(def.name, dmg)
-          : TEXT.glancing(def.name, dmg);
-    this.say(actor.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
+    const big = a.staggered > 0;
+    const dmg = rnd(...PLAYER.damage) * (big ? PLAYER.staggerMultiplier : 1);
+    a.morale -= dmg;
+    this.fb.enemyStruck?.(e.id, big ? 'staggered' : 'hit', dmg);
+    const msg = big ? TEXT.staggeredHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
+    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
   }
 
   /** An enemy at 0 morale runs away. Returns her parting line. */
@@ -481,92 +480,118 @@ export class Game {
   }
 
   /**
-   * Space pressed. The shield comes up and stays up while Space is held (see release):
-   * blows land softened and the sword can't swing.
-   * A fresh tap inside an attack's window is a perfect block: the blow lands on the
-   * shield at once, mostly stopped, and the counter opens. A tap right after a perfect
-   * block (the same 2 s as the counter) kicks back the enemy who was blocked.
+   * Space: kick whoever is in front. A staggered enemy flies back up to PLAYER.flyTiles tiles,
+   * hurt by whatever stops her. Otherwise a kickable one is shoved back a tile (and stunned if
+   * something is in the way), and one that isn't kickable doesn't budge.
    */
-  block() {
+  kick() {
     if (this.paused) return;
-    const fresh = this.s.sinceTap >= PLAYER.retap;
-    this.s.sinceTap = 0;
-    this.s.guard = true;
-    const near = this.adjacentEnemies();
-    const caught = near.filter(({ a, def }) => inWindow(a, def.attackTime, def.blockWindow));
-    if (caught.length > 0) {
-      if (fresh) {
-        this.fb.perfectBlock?.();
-        for (const { e, a } of caught) if (this.land(e, a, 'perfect')) return;
-      }
-      this.fb.hudChanged?.();
+    const ahead = this.enemyAhead();
+    if (!ahead) {
+      this.fb.kicked?.(null, 'air', 0);
+      this.say(TEXT.kickAir);
       return;
     }
-    const target = this.s.counter > 0 ? near.find(({ e }) => e.id === this.s.counterTarget) : undefined;
-    if (target) this.bash(target.e, target.a);
-    this.fb.hudChanged?.();
-  }
-
-  /** Space let go: the shield comes down. */
-  release() {
-    if (!this.s.guard) return;
-    this.s.guard = false;
-    this.fb.hudChanged?.();
-  }
-
-  /** Shove an enemy one tile straight back; if something is in the way, she hits it and is stunned. */
-  private bash(e: Entity, a: Actor) {
-    const p = this.player;
-    const def = ENEMIES[e.kind as keyof typeof ENEMIES];
-    const dx = e.x - p.x;
-    const dz = e.z - p.z;
-    const tx = e.x + dx;
-    const tz = e.z + dz;
-    this.s.counter = 0;
-    this.s.counterTarget = null;
-    a.charge = null;
-    const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
-    this.fb.bumped?.(d, 0.2);
-    const wall = !isFloor(this.level, tx, tz);
-    const thing = wall ? undefined : this.entityAt(tx, tz);
-    if (!wall && !thing && !this.exitAt(tx, tz)) {
-      e.x = tx;
-      e.z = tz;
-      a.cd = def.moveEvery;
-      this.say(TEXT.bashPush(def.name));
-      this.fb.bashed?.(e.id, false, 0);
-    } else {
-      const what = wall ? 'wall' : thing ? (isEnemy(thing.kind) ? ENEMIES[thing.kind].name.toLowerCase() : thing.kind) : 'stairs';
-      a.morale -= PLAYER.bashDamage;
-      a.stun = PLAYER.stunTime;
-      this.fb.bashed?.(e.id, true, PLAYER.bashDamage);
-      const msg = TEXT.bashSlam(def.name, what, PLAYER.bashDamage);
-      this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
+    const { e, a, def } = ahead;
+    const flying = a.staggered > 0;
+    if (!flying && !def.kickable) {
+      this.fb.kicked?.(e.id, 'still', 0);
+      this.say(TEXT.kickStill(def.name));
+      return;
     }
+    if (this.s.kickCd > 0) {
+      this.say(TEXT.kickTired);
+      return;
+    }
+    this.s.kickCd = PLAYER.kickCooldown;
+    this.fb.bumped?.(this.s.facing, 0.2);
+    if (flying) this.fly(e, a, def);
+    else this.shove(e, a, def);
     this.fb.hudChanged?.();
+  }
+
+  /** What stops something moving onto a tile: a wall, someone, stairs, or the foot of stairs up. */
+  private blocker(x: number, z: number): Blocker | null {
+    if (!isFloor(this.level, x, z)) return { what: 'wall' };
+    const thing = this.entityAt(x, z);
+    if (thing) return isEnemy(thing.kind) ? { what: ENEMIES[thing.kind].name, enemy: thing } : { what: thing.kind };
+    if (this.exitAt(x, z)) return { what: 'stairs' };
+    return null;
+  }
+
+  /** A kick on an enemy who isn't staggered: one tile straight back; if something is in the way, she hits it and is stunned. */
+  private shove(e: Entity, a: Actor, def: (typeof ENEMIES)[string]) {
+    const dx = DX[this.s.facing];
+    const dz = DZ[this.s.facing];
+    a.charge = null;
+    const hit = this.blocker(e.x + dx, e.z + dz);
+    if (!hit) {
+      e.x += dx;
+      e.z += dz;
+      a.cd = def.moveEvery;
+      this.fb.kicked?.(e.id, 'push', 0);
+      this.say(TEXT.bashPush(def.name));
+      return;
+    }
+    a.morale -= PLAYER.bashDamage;
+    a.stun = PLAYER.stunTime;
+    this.fb.kicked?.(e.id, 'slam', PLAYER.bashDamage);
+    const msg = TEXT.bashSlam(def.name, hit.what.toLowerCase(), PLAYER.bashDamage);
+    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
   }
 
   /**
-   * An enemy's blow lands on the player now: in full, softened by a held shield, or mostly
-   * stopped by a perfect block (which opens the counter on her). Returns true if it broke
-   * the player's nerve.
+   * A kick on a staggered enemy: she flies straight back up to PLAYER.flyTiles tiles. A wall
+   * or anything solid stops her and hurts her; another enemy stops her and they both get hurt;
+   * with nothing in the way she just lands. Either way the stagger is over.
    */
-  private land(e: Entity, a: Actor, how: Guard) {
+  private fly(e: Entity, a: Actor, def: (typeof ENEMIES)[string]) {
+    const dx = DX[this.s.facing];
+    const dz = DZ[this.s.facing];
+    a.charge = null;
+    a.staggered = 0;
+    a.stagger = 0;
+    a.cd = pauseOf(def);
+    let hit: Blocker | null = null;
+    for (let k = 0; k < PLAYER.flyTiles; k++) {
+      hit = this.blocker(e.x + dx, e.z + dz);
+      if (hit) break;
+      e.x += dx;
+      e.z += dz;
+    }
+    // Nobody lands on the foot of stairs up (that's where the player arrives): she stops short.
+    while (!hit && this.isFoot(e.x, e.z)) {
+      e.x -= dx;
+      e.z -= dz;
+    }
+    if (!hit) {
+      this.fb.kicked?.(e.id, 'fly', 0);
+      this.say(TEXT.flyLand(def.name));
+      return;
+    }
+    const other = hit.enemy;
+    const dmg = other ? PLAYER.flyEnemyDamage : PLAYER.flyWallDamage;
+    a.morale -= dmg;
+    this.fb.kicked?.(e.id, 'flySlam', dmg);
+    let msg = other ? TEXT.flyCrash(def.name, hit.what, dmg) : TEXT.flySlam(def.name, hit.what.toLowerCase(), dmg);
+    if (other) {
+      const oa = this.s.actors.get(other.id)!;
+      oa.morale -= dmg;
+      this.fb.crashed?.(other.id, dmg);
+      if (oa.morale <= 0) msg += ` ${this.rout(other)}`;
+    }
+    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
+  }
+
+  /** An enemy's blow lands on the player now. Returns true if it broke the player's nerve. */
+  private land(e: Entity, a: Actor) {
     const p = this.player;
     const def = ENEMIES[e.kind as keyof typeof ENEMIES];
     a.charge = null;
-    a.cd = def.recover * jitter();
-    const stop = how === 'perfect' ? PLAYER.perfectShield : how === 'guard' ? PLAYER.guardShield : 0;
-    const dmg = Math.round(def.damage * (1 - stop));
-    this.s.morale -= dmg;
-    if (how === 'perfect') {
-      this.s.counter = PLAYER.counterTime;
-      this.s.counterTarget = e.id;
-    }
-    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, dmg);
-    this.say(
-      how === 'perfect' ? TEXT.perfect(def.name, dmg) : how === 'guard' ? TEXT.guarded(def.name, dmg) : TEXT.enemyHit(def.name, dmg),
-    );
+    a.cd = pauseOf(def);
+    this.s.morale -= def.damage;
+    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, def.damage);
+    this.say(TEXT.enemyHit(def.name, def.damage));
     if (this.s.morale > 0) return false;
     this.s.morale = 0;
     this.finish(false);
@@ -604,8 +629,7 @@ export class Game {
 
   tick(dt: number) {
     this.s.attackCd = Math.max(0, this.s.attackCd - dt);
-    this.s.sinceTap += dt;
-    this.s.counter = Math.max(0, this.s.counter - dt);
+    this.s.kickCd = Math.max(0, this.s.kickCd - dt);
     if (this.paused) return;
     const p = this.player;
     let changed = false;
@@ -617,16 +641,28 @@ export class Game {
       const dist = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
       a.alert = this.sees(e, p) ? AI.giveUp : Math.max(0, a.alert - dt);
 
-      // Charging: the bar fills, then the blow lands on whoever is still next to her.
+      // Staggered: she reels, then steadies with her pips emptied.
+      if (a.staggered > 0) {
+        a.charge = null;
+        a.staggered = Math.max(0, a.staggered - dt);
+        if (a.staggered === 0) {
+          a.stagger = 0;
+          a.cd = AI.firstAttackDelay;
+          changed = true;
+        }
+        continue;
+      }
+
+      // Winding up: the bar fills, then the blow lands on whoever is still next to her.
       if (a.charge !== null) {
         a.charge += dt;
         if (a.charge < def.attackTime) continue;
         if (dist !== 1) {
           a.charge = null;
-          a.cd = def.recover * jitter();
+          a.cd = pauseOf(def);
           continue;
         }
-        if (this.land(e, a, this.s.guard ? 'guard' : 'hit')) return;
+        if (this.land(e, a)) return;
         continue;
       }
 
@@ -642,7 +678,6 @@ export class Game {
       if (a.cd > 0) continue;
       if (dist === 1) {
         a.charge = 0;
-        a.win = rollWindow(def.blockWindow);
         changed = true;
         continue;
       }
@@ -670,7 +705,7 @@ export class Game {
             break;
           }
         }
-        // Arriving next to the player: a short beat before the first attack starts charging.
+        // Arriving next to the player: a short beat before the first wind-up starts.
         const near = Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1;
         a.cd = near ? AI.firstAttackDelay : def.moveEvery * jitter();
       } else {

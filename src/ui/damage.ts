@@ -1,15 +1,14 @@
 // Damage numbers that pop up on an enemy's body when she is hit, so the player can tell
-// a good hit from a poor one at a glance:
-//   glancing (hit her guard)  small and grey
-//   clean (she was stunned)   white, normal size
-//   counter (after a block)   white, big
+// a plain hit from a big one at a glance:
+//   hit        white, normal size
+//   staggered  white, big (triple damage, or a kick into a wall)
 // Each number sits on the enemy's body, follows her while it rises a little, and stays where
 // she was if she runs off.
 // Movement is driven here, frame by frame, so it also shows with "reduce motion" on.
 
 import type { View } from '../render/view';
 
-export type HitKind = 'glancing' | 'clean' | 'counter';
+export type HitKind = 'hit' | 'staggered';
 
 const RISE_PX = 28;
 /** Where on the enemy the number starts: a share of her height (0 feet, 1 head top). */
@@ -35,7 +34,7 @@ export function damageNumber(view: View, id: number, damage: number, kind: HitKi
   const box = layer().getBoundingClientRect();
   const el = document.createElement('div');
   el.className = `dmg ${kind}`;
-  el.textContent = kind === 'counter' ? `${damage}!` : String(damage);
+  el.textContent = kind === 'staggered' ? `${damage}!` : String(damage);
   layer().append(el);
   nums.push({
     el,

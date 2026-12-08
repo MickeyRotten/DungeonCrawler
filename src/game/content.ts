@@ -23,20 +23,22 @@ export const VARENA = NPC_DATA.varena;
 
 export const PLAYER = {
   morale: 20,
-  /** A clean hit on an open enemy (stunned). A counter right after a good block deals double. */
+  /** A hit: any swing that isn't a parry. It doesn't stop her attack: if she is winding up, her blow still lands. */
   damage: [2, 4] as [number, number],
-  /** A hit on an enemy's guard (not just blocked, not stunned) only glances off. */
-  glancingDamage: 1,
-  attackCooldown: 0.9,
-  /** Share of an attack's damage the shield stops while Space is held (a plain block). */
-  guardShield: 0.5,
-  /** Share of an attack's damage a perfect block (Space tapped in the window) stops. */
-  perfectShield: 1,
-  /** A Space press this soon after the previous one can't be a perfect block, so mashing doesn't work. */
-  retap: 0.4,
-  /** Seconds after a perfect block in which an attack deals double damage, or Space kicks her back. */
-  counterTime: 2,
-  /** A kick that slams an enemy into a wall (or anything else) deals this and stuns her. */
+  attackCooldown: 0.7,
+  /** Seconds an enemy stays staggered once her stagger pips are full: she can't attack or move. */
+  staggerTime: 2,
+  /** Hits on a staggered enemy deal this many times the damage. */
+  staggerMultiplier: 3,
+  /** Seconds before the next kick, after one that shoved her or sent her flying. */
+  kickCooldown: 2,
+  /** A kick sends a staggered enemy flying up to this many tiles. */
+  flyTiles: 3,
+  /** A flying enemy that hits a wall (or a chest, a person, stairs) takes this. */
+  flyWallDamage: 6,
+  /** A flying enemy that hits another enemy: both take this. */
+  flyEnemyDamage: 4,
+  /** A kick that shoves an enemy (not staggered) into a wall or anything else deals this and stuns her. */
   bashDamage: 1,
   stunTime: 1.5,
   chestHeal: 8,
@@ -51,8 +53,8 @@ export const AI = {
   sightRange: 5,
   /** Seconds an enemy keeps chasing after losing sight of the player before she gives up. */
   giveUp: 3,
-  /** Seconds an enemy waits after stepping next to the player before charging. */
-  firstAttackDelay: 0.35,
+  /** Seconds an enemy waits after stepping next to the player before winding up. */
+  firstAttackDelay: 0.1,
   /**
    * When an enemy flees, the others close by falter this many seconds before moving or
    * attacking, so one stepping into her place can't be mistaken for her.
@@ -61,14 +63,8 @@ export const AI = {
   /** How close (in tiles, as the crow flies) the others must be to see her flee. */
   falterRange: 4,
   idleRecheck: 0.5,
-  jitter: 0.15,
-  /**
-   * How much an attack bar winds up: 0 fills at a steady speed, 1 starts from a standstill.
-   * At 0.5 it starts at half speed and ends at one and a half times the speed.
-   */
-  windUp: 0.5,
-  /** The perfect block window never starts in this first share of the attack bar. */
-  windowEarliest: 0.3,
+  /** Steps while chasing come a little early or late, by up to this share, so enemies don't march in step. */
+  stepJitter: 0.15,
 };
 
 /** The guide at the start (Varena unless renamed) is the tutorial: she blocks the way out of the start until you talk to her. */
@@ -76,10 +72,10 @@ export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
   `I'm ${VARENA.name}. Sorceress. Mostly fireballs, occasionally the intended target.`,
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
-  "Swing at them while they're on guard and you'll barely scratch them. Hold Space to hide behind your shield: it takes half the sting out, but you can't swing while you do.",
-  'When one winds up a swing, a bar fills over her head. See the striped part? It moves every time. That is your moment.',
-  "Tap Space right then for a perfect block: not a scratch, and she's wide open. Hit back quick with F for double, or tap Space again to kick her back into a wall.",
-  'Or step away in that same moment and she swings at nothing. Step away too early and she whacks you in the back.',
+  'F swings your sword. Hit them whenever you like, but it won’t stop a swing that’s already coming: you’ll trade blows.',
+  'When one winds up, a bar fills over her head. See the marked bit at the end? Swing right then and you parry: no harm done, and she loses her footing a little.',
+  'Three parries and she staggers, seeing stars. Hit her then for three times the damage, or press Space to kick her flying into a wall.',
+  'Space kicks any time, too: it shoves her back a step. And stepping away in that marked bit makes her swing at nothing. Too early and she whacks you in the back.',
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
 
@@ -88,25 +84,28 @@ export const TEXT = {
   wall: 'You bump into the wall. It does not budge.',
   swingEmpty: 'You swing at the empty air. Very heroic.',
   wontHit: "You'd rather not hit that.",
-  pressF: '(Press F to attack, Space to block.)',
+  pressF: '(Press F to attack, Space to kick.)',
   chest: (n: number) => `You open the chest: a flask of liquid courage! (+${n} morale)`,
   playerHit: (name: string, n: number) => `You hit the ${name.toLowerCase()} for ${n}.`,
-  glancing: (name: string, n: number) =>
-    `Your blade glances off the ${name.toLowerCase()}'s guard (${n}). Block her swing to open her up.`,
-  counterHit: (name: string, n: number) => `Counter! You catch the ${name.toLowerCase()} off guard for ${n}.`,
-  enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} lunges and hits you for ${n}.`,
-  perfect: (name: string, n: number) =>
-    n > 0
-      ? `Perfect block! Only ${n} of the ${name.toLowerCase()}'s blow gets through. Strike back now!`
-      : `Perfect block! The ${name.toLowerCase()}'s blow bounces off your shield. Strike back now!`,
-  guarded: (name: string, n: number) => `Your shield takes the ${name.toLowerCase()}'s blow: only ${n} gets through.`,
-  guarding: 'You can’t swing with your shield up. Let go of Space first.',
+  staggeredHit: (name: string, n: number) => `The ${name.toLowerCase()} can't defend herself: you hit her for ${n}!`,
+  parry: (name: string, pips: number, of: number) =>
+    `Parry! You knock the ${name.toLowerCase()}'s blow aside (${pips}/${of}).`,
+  staggered: (name: string) => `Parry! The ${name.toLowerCase()} staggers, seeing stars. Hit her hard, or kick her!`,
+  enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} hits you for ${n}.`,
   dodged: (name: string) => `You slip away just in time. The ${name.toLowerCase()} swings at empty air.`,
   opportunity: (name: string, n: number) =>
     `You turn away too soon and the ${name.toLowerCase()} catches you in the back for ${n}.`,
+  kickAir: 'You kick at nothing.',
+  kickTired: 'Your leg needs a moment before the next kick.',
+  kickStill: (name: string) => `You kick the ${name.toLowerCase()}. She doesn't budge.`,
   bashPush: (name: string) => `You kick the ${name.toLowerCase()} back a step.`,
   bashSlam: (name: string, what: string, n: number) =>
     `You kick the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
+  flyLand: (name: string) => `You kick the ${name.toLowerCase()} flying! She tumbles down the corridor.`,
+  flySlam: (name: string, what: string, n: number) =>
+    `You kick the ${name.toLowerCase()} flying into the ${what} for ${n}!`,
+  flyCrash: (name: string, other: string, n: number) =>
+    `You kick the ${name.toLowerCase()} flying into the ${other.toLowerCase()}: ${n} each!`,
   falter: 'Seeing her run, the others hesitate.',
   varenaGone: `${VARENA.name} snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.`,
   down: (name: string) => `You take the stairs down to ${name}.`,
