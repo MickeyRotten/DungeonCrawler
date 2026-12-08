@@ -7,7 +7,7 @@
 import { ENEMIES, PLAYER, isEnemy } from '../game/content';
 import { chargeOf, inWindow, type GameState } from '../game/game';
 import type { View } from '../render/view';
-import { DX, DZ } from '../puzzle/blocks';
+import { DX, DZ } from '../world/level';
 
 const SWORD =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 2h3v3L9.5 17.5l-3-3z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 13l7 7M6.5 17.5 3 21" stroke="#000" stroke-width="3.4" stroke-linecap="round"/><path d="M4 13l7 7M6.5 17.5 3 21" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>';
@@ -21,11 +21,11 @@ const ARROW = ['', '▶', '▼', '◀'];
 const bars = new Map<number, HTMLDivElement>();
 
 export function renderBars(s: GameState, view: View, layer: HTMLElement) {
-  const p = s.board.entities.find((e) => e.kind === 'player')!;
+  const p = s.entities.find((e) => e.kind === 'player')!;
   const live = new Set<number>();
   const w = layer.clientWidth;
   const h = layer.clientHeight;
-  for (const e of s.board.entities) {
+  for (const e of s.entities) {
     if (!isEnemy(e.kind) || s.mode !== 'walk') continue;
     const a = s.actors.get(e.id);
     const def = ENEMIES[e.kind];

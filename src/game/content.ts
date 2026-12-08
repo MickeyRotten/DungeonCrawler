@@ -1,6 +1,6 @@
 // Game content: enemy stats, sprite sizes and every line of text, kept apart from the code.
 
-import type { EntityKind } from '../puzzle/board';
+import type { EntityKind } from '../world/level';
 
 export type EnemyKind = 'goblin' | 'slime';
 
@@ -84,7 +84,10 @@ export const PLAYER = {
 };
 
 export const AI = {
+  /** Enemies chase the player when within this many steps of walking (around corners, not through walls). */
   chaseRange: 6,
+  /** How many tiles down a corridor the player sees, and so maps. Matches the fog. */
+  sightRange: 5,
   /** Seconds an enemy waits after stepping next to the player before charging. */
   firstAttackDelay: 0.35,
   idleRecheck: 0.5,
@@ -95,11 +98,11 @@ export const AI = {
 export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
   "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
-  "There's a staircase down at the far end, past some very rude goblins and a few clingy slimes.",
-  "Problem is, the corridors don't connect. This dungeon moves. Press M and you'll see it from above, like a game board.",
-  'The dark blocks slide, the grey ones never do. Pick an edge with A and D, turn the loose block with Q and E, then shove it in with F.',
-  'The whole row slides, and anything standing on it slides too. Including you. Fall off one edge and you pop out at the other.',
-  'Made a mess of it? Press R up there and everything snaps back. Right, I have a fireball to misfire. Good luck!',
+  "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
+  'When one of them winds up a swing, a bar fills over her head. See the striped end? That is your moment.',
+  'Press Space right then and your shield takes most of it. Then hit back quick with F for double, or Space again to shove her into a wall.',
+  'Or step away in that same moment and she swings at nothing. Step away too early and she whacks you in the back.',
+  "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
 
 export const TEXT = {

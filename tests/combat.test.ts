@@ -1,18 +1,22 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ENEMIES, PLAYER } from '../src/game/content';
 import { Game } from '../src/game/game';
-import { parseLevel } from '../src/puzzle/level';
+import { parseLevel } from '../src/world/level';
 
-const level = parseLevel(readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8'));
+// A short corridor: floor behind the player, a goblin in front, one free tile behind her,
+// then wall.
+const level = parseLevel(`name: Arena
+facing: E
+map:
+#######
+#.@G.##
+#>#####`);
 const G = ENEMIES.goblin;
 
-/** A game with a goblin standing where Varena was: right in front of the player, already charging. */
+/** A game with the goblin right in front of the player, already charging. */
 function duel(feedback = {}) {
   const g = new Game(level, feedback);
-  const v = g.s.board.entities.find((e) => e.kind === 'varena')!;
-  v.kind = 'goblin';
+  const v = g.s.entities.find((e) => e.kind === 'goblin')!;
   g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, blocked: false, stun: 0 });
   return { g, actor: g.s.actors.get(v.id)!, goblin: v };
 }
@@ -86,7 +90,7 @@ describe('combat', () => {
     g.step(2);
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
     expect(actor.charge).toBeNull();
-    expect(g.player.x).toBe(0); // the step still happens
+    expect(g.player.x).toBe(1); // the step still happens
   });
 
   /** Block the goblin's blow, then let it land, so the bash window is open. */
@@ -100,7 +104,7 @@ describe('combat', () => {
     const { g, actor, goblin } = duel();
     blockThenLand(g);
     g.block();
-    expect(goblin.x).toBe(3);
+    expect(goblin.x).toBe(4);
     expect(actor.stun).toBe(0);
     expect(actor.morale).toBe(G.morale);
     expect(g.s.counter).toBe(0); // the bash uses up the counter
@@ -129,7 +133,7 @@ describe('combat', () => {
     blockThenLand(g);
     run(g, PLAYER.counterTime + 0.05);
     g.block();
-    expect(goblin.x).toBe(2);
+    expect(goblin.x).toBe(3);
     expect(g.s.blockLock).toBeGreaterThan(0);
   });
 

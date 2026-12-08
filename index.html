@@ -24,21 +24,18 @@
           <path d="M60 20 98 33v35c0 27-16 47-38 58C38 115 22 95 22 68V33z" fill="none" stroke="#555" stroke-width="5"></path>
           <path d="M60 22v100M26 62h68" stroke="#555" stroke-width="5"></path>
         </svg>
+        <div class="blockpop" id="blockpop" aria-live="polite"></div>
         <div class="bars" id="bars"></div>
         <div class="pop" id="pop" aria-live="polite"></div>
         <div class="flash" id="flash"></div>
         <div class="comp" id="comp">S</div>
 
-        <div class="mapbar" id="mapbar" hidden>
-          <div class="nm"><span id="pushes"></span> · <span id="treasure"></span></div>
-          <div class="sm">◀ ▶ / A D choose where · Q E turn the spare · F push · R reset · M back</div>
-          <div class="mapbtns">
-            <button data-k="a" aria-label="Previous slot">◀</button>
-            <button data-k="q" aria-label="Turn spare left">⟲</button>
-            <button data-k="f" class="f">Push</button>
-            <button data-k="e" aria-label="Turn spare right">⟳</button>
-            <button data-k="d" aria-label="Next slot">▶</button>
-            <button data-k="r">Reset</button>
+        <div class="mapview" id="mapview" hidden>
+          <canvas id="mapc" aria-label="Map of the explored maze"></canvas>
+          <div class="mapbar" id="mapbar">
+            <div class="nm">Map · <span id="treasure"></span></div>
+            <div class="sm">Only what you have seen · M or Esc to close</div>
+            <div class="mapbtns"><button data-k="m">Close</button></div>
           </div>
         </div>
 

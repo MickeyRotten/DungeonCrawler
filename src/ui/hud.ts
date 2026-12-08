@@ -1,5 +1,5 @@
 // The HTML layer over the 3D view: morale, message log, compass, dialogue,
-// end screen and the map-view bar.
+// end screen and the map of explored tiles.
 
 import { TEXT } from '../game/content';
 import type { GameState } from '../game/game';
@@ -25,11 +25,76 @@ export function renderHud(s: GameState) {
 
   const map = s.mode === 'map';
   document.body.classList.toggle('map-open', map);
-  $('mapbar').hidden = !map;
-  $('pushes').textContent = s.pushCount === 1 ? '1 push made' : `${s.pushCount} pushes made`;
-  const hidden = s.board.entities.filter((e) => e.kind === 'chest').length;
-  $('treasure').textContent =
-    hidden === 0 ? 'All treasure found' : hidden === 1 ? '1 treasure still hidden' : `${hidden} treasures still hidden`;
+  $('mapview').hidden = !map;
+  if (map) {
+    const hidden = s.entities.filter((e) => e.kind === 'chest').length;
+    $('treasure').textContent =
+      hidden === 0 ? 'All treasure found' : hidden === 1 ? '1 treasure still hidden' : `${hidden} treasures still hidden`;
+    drawMap(s);
+  }
+}
+
+/**
+ * The map: a black-and-white plan of every tile the player has seen. Unseen tiles stay
+ * black. Only the player, the stairs and Varena get symbols; enemies and treasure don't.
+ */
+function drawMap(s: GameState) {
+  const canvas = $<HTMLCanvasElement>('mapc');
+  const box = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(box.width * dpr));
+  canvas.height = Math.max(1, Math.round(box.height * dpr));
+  const g = canvas.getContext('2d')!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, box.width, box.height);
+
+  const { width: w, height: h, floor } = s.level;
+  const c = Math.floor(Math.min((box.width - 24) / w, (box.height - 24) / h));
+  const ox = Math.round((box.width - c * w) / 2);
+  const oz = Math.round((box.height - c * h) / 2);
+  for (let z = 0; z < h; z++) {
+    for (let x = 0; x < w; x++) {
+      const i = z * w + x;
+      if (!s.seen[i]) continue;
+      g.fillStyle = floor[i] ? '#fff' : '#555';
+      g.fillRect(ox + x * c, oz + z * c, c, c);
+    }
+  }
+  const seenAt = (x: number, z: number) => s.seen[z * w + x];
+  for (const e of s.entities) {
+    if (!seenAt(e.x, e.z)) continue;
+    const cx = ox + e.x * c + c / 2;
+    const cz = oz + e.z * c + c / 2;
+    if (e.kind === 'stairs') {
+      g.fillStyle = '#000';
+      g.fillRect(cx - c * 0.38, cz - c * 0.38, c * 0.76, c * 0.76);
+      g.fillStyle = '#fff';
+      for (let k = 0; k < 3; k++) g.fillRect(cx - c * 0.3 + k * c * 0.1, cz - c * 0.26 + k * c * 0.2, c * (0.6 - k * 0.2), c * 0.1);
+    } else if (e.kind === 'varena') {
+      g.fillStyle = '#000';
+      g.beginPath();
+      g.moveTo(cx, cz - c * 0.4);
+      g.lineTo(cx + c * 0.4, cz);
+      g.lineTo(cx, cz + c * 0.4);
+      g.lineTo(cx - c * 0.4, cz);
+      g.closePath();
+      g.fill();
+    }
+  }
+  const p = s.entities.find((e) => e.kind === 'player')!;
+  g.save();
+  g.translate(ox + p.x * c + c / 2, oz + p.z * c + c / 2);
+  g.rotate((s.facing * Math.PI) / 2);
+  g.beginPath();
+  g.moveTo(0, -c * 0.42);
+  g.lineTo(c * 0.34, c * 0.32);
+  g.lineTo(0, c * 0.16);
+  g.lineTo(-c * 0.34, c * 0.32);
+  g.closePath();
+  g.fillStyle = '#000';
+  g.fill();
+  g.restore();
 }
 
 /** Flash the screen white: a quick hit flash, or a big slow one for magic. */
@@ -49,6 +114,15 @@ export function flash(big = false) {
 export function pop(word: string) {
   const el = $('pop');
   el.textContent = word;
+  el.classList.remove('on');
+  void el.getBoundingClientRect();
+  el.classList.add('on');
+}
+
+/** "Blocked! (-2 damage)" rising from the shield: how much damage the block stopped. */
+export function blockedPrompt(saved: number) {
+  const el = $('blockpop');
+  el.textContent = `Blocked! (-${saved} damage)`;
   el.classList.remove('on');
   void el.getBoundingClientRect();
   el.classList.add('on');
