@@ -112,20 +112,26 @@ export function flash(big = false) {
 
 /** A comic-style word that pops up in the middle of the screen: BLOCK!, COUNTER! and so on. */
 export function pop(word: string) {
-  const el = $('pop');
-  el.textContent = word;
+  show($('pop'), word, 800);
+}
+
+const timers = new WeakMap<HTMLElement, number>();
+/**
+ * Show a pop-up for a while. The timer, not the animation, decides when it hides, so it
+ * still shows for players who have turned animations off (reduce motion).
+ */
+function show(el: HTMLElement, text: string, ms: number) {
+  el.textContent = text;
   el.classList.remove('on');
   void el.getBoundingClientRect();
   el.classList.add('on');
+  clearTimeout(timers.get(el));
+  timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
 }
 
 /** "Blocked! (-2 damage)" rising from the shield: how much damage the block stopped. */
 export function blockedPrompt(saved: number) {
-  const el = $('blockpop');
-  el.textContent = `Blocked! (-${saved} damage)`;
-  el.classList.remove('on');
-  void el.getBoundingClientRect();
-  el.classList.add('on');
+  show($('blockpop'), `Blocked! (-${saved} damage)`, 1100);
 }
 
 /** Raise the shield: a solid block, or a fumbled one that wobbles. */

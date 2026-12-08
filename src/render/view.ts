@@ -186,9 +186,10 @@ export class View {
     this.sprites.clear();
   }
 
-  strike(id: number) {
+  /** Flash and shake a sprite that was hit; strength 0–1 (a glancing blow is a small one). */
+  strike(id: number, strength = 1) {
     const s = this.sprites.get(id);
-    if (s) s.shake = 1;
+    if (s) s.shake = strength;
   }
 
   lunge(id: number, dx: number, dz: number) {

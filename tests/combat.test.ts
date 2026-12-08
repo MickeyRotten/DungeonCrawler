@@ -137,7 +137,34 @@ describe('combat', () => {
     expect(g.s.blockLock).toBeGreaterThan(0);
   });
 
-  test('morale at zero ends the run', () => {
+  test('hitting her guard only glances off for 1, and the sword needs a moment between swings', () => {
+    const { g, actor } = duel();
+    actor.charge = null;
+    actor.cd = 99; // keep her still
+    g.attack();
+    expect(actor.morale).toBe(G.morale - PLAYER.glancingDamage);
+    g.attack(); // still cooling down: nothing happens
+    expect(actor.morale).toBe(G.morale - PLAYER.glancingDamage);
+    run(g, PLAYER.attackCooldown);
+    g.attack();
+    expect(actor.morale).toBe(G.morale - 2 * PLAYER.glancingDamage);
+  });
+
+  test('a stunned enemy takes a clean hit', () => {
+    const { g, actor, goblin } = duel();
+    g.player.x = 3;
+    goblin.x = 4;
+    blockThenLand(g);
+    g.block(); // bash into the wall: stunned
+    run(g, PLAYER.attackCooldown);
+    const before = actor.morale;
+    g.attack();
+    const dealt = before - actor.morale;
+    expect(dealt).toBeGreaterThanOrEqual(PLAYER.damage[0]);
+    expect(dealt).toBeLessThanOrEqual(PLAYER.damage[1]);
+  });
+
+    test('morale at zero ends the run', () => {
     const { g } = duel();
     g.s.morale = 1;
     run(g, G.attackTime + 0.05);
