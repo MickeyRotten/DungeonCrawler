@@ -4,7 +4,7 @@ import { Game } from './game/game';
 import { parseLevel } from './world/level';
 import { View } from './render/view';
 import { renderBars } from './ui/bars';
-import { flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
+import { blockedPrompt, flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
 import levelText from './levels/01-first-descent.txt?raw';
 
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
@@ -31,9 +31,9 @@ const game: Game = new Game(parseLevel(levelText), {
     pop(slammed ? 'Stunned!' : 'Bash!');
     if (slammed) view.strike(id);
   },
-  enemyAttacked: (id, dx, dz, blocked) => {
+  enemyAttacked: (id, dx, dz, blocked, saved) => {
     view.lunge(id, dx, dz);
-    if (blocked) pop('Block!');
+    if (blocked) blockedPrompt(saved);
     setTimeout(() => {
       if (game.s.over) return;
       if (blocked) {

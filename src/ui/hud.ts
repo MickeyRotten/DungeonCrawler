@@ -119,6 +119,15 @@ export function pop(word: string) {
   el.classList.add('on');
 }
 
+/** "Blocked! (-2 damage)" rising from the shield: how much damage the block stopped. */
+export function blockedPrompt(saved: number) {
+  const el = $('blockpop');
+  el.textContent = `Blocked! (-${saved} damage)`;
+  el.classList.remove('on');
+  void el.getBoundingClientRect();
+  el.classList.add('on');
+}
+
 /** Raise the shield: a solid block, or a fumbled one that wobbles. */
 export function raiseShield(good: boolean) {
   const sh = $('shield');

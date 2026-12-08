@@ -62,7 +62,8 @@ export interface Feedback {
   bumped?(dir: Dir, amount: number): void;
   swung?(): void;
   enemyStruck?(id: number, countered: boolean): void;
-  enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean): void;
+  /** A blow landed. If it was blocked, saved is how much damage the shield stopped. */
+  enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean, saved: number): void;
   /** Space was pressed: good says whether it caught an attack window. */
   blockRaised?(good: boolean): void;
   dodged?(): void;
@@ -212,7 +213,7 @@ export class Game {
         this.fb.dodged?.();
       } else {
         this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, false);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, false, 0);
         this.say(TEXT.opportunity(def.name, def.damage));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
@@ -400,7 +401,7 @@ export class Game {
           this.s.counter = PLAYER.counterTime;
           this.s.counterTarget = e.id;
         }
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked, def.damage - dmg);
         this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
