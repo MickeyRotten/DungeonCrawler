@@ -143,6 +143,20 @@ export function raiseShield(good: boolean) {
   setTimeout(() => sh.classList.remove('up', 'fumble'), good ? 420 : 600);
 }
 
+/** The key helper at the bottom of the view: counter and kick right after a good block, else attack and block. */
+export function renderHint(s: GameState) {
+  const el = $('hint');
+  const hot = s.counter > 0;
+  const text = hot ? '<span><kbd>F</kbd>Counter-Attack!</span><span><kbd>Space</kbd>Kick!</span>' : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Block</span>';
+  const hide = s.mode !== 'walk' || s.dialogue.length > 0 || s.over !== null;
+  if (el.hidden !== hide) el.hidden = hide;
+  if (el.dataset.t !== text) {
+    el.dataset.t = text;
+    el.innerHTML = text;
+    el.classList.toggle('hot', hot);
+  }
+}
+
 /** Kick the enemy back: a boot thrusts up from the bottom of the view and drops away. */
 export function kick() {
   const k = $('kick');

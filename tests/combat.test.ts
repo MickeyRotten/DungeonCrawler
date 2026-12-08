@@ -17,7 +17,7 @@ const G = ENEMIES.goblin;
 function duel(feedback = {}) {
   const g = new Game(level, feedback);
   const v = g.s.entities.find((e) => e.kind === 'goblin')!;
-  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, blocked: false, stun: 0 });
+  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0 });
   return { g, actor: g.s.actors.get(v.id)!, goblin: v };
 }
 /** Run the clock in small steps. */
@@ -36,12 +36,11 @@ describe('combat', () => {
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
   });
 
-  test('a block in the window softens the blow and opens a double-damage counter', () => {
+  test('a block in the window takes the blow at once, softened, and opens a double-damage counter', () => {
     const { g, actor } = duel();
     run(g, insideWindow);
     g.block();
-    expect(actor.blocked).toBe(true);
-    run(g, G.attackTime);
+    expect(actor.charge).toBeNull(); // no waiting for the bar to fill
     expect(g.s.morale).toBe(PLAYER.morale - Math.round(G.damage * (1 - PLAYER.shield)));
     expect(g.s.counter).toBeGreaterThan(0);
     const before = actor.morale;
@@ -56,9 +55,8 @@ describe('combat', () => {
     const { g } = duel();
     run(g, insideWindow);
     g.block();
-    run(g, G.attackTime - insideWindow + 0.02);
     expect(g.s.counter).toBeGreaterThan(0);
-    run(g, PLAYER.counterTime);
+    run(g, PLAYER.counterTime + 0.02);
     expect(g.s.counter).toBe(0);
   });
 
@@ -66,10 +64,10 @@ describe('combat', () => {
     const { g, actor } = duel();
     run(g, beforeWindow);
     g.block();
-    expect(actor.blocked).toBe(false);
     expect(g.s.blockLock).toBeGreaterThan(0);
-    g.block(); // mashing does nothing while the shield is stuck
-    expect(actor.blocked).toBe(false);
+    run(g, insideWindow - beforeWindow);
+    g.block(); // mashing does nothing while the shield is stuck, even in the window
+    expect(actor.charge).not.toBeNull();
     run(g, G.attackTime);
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
   });
@@ -93,11 +91,10 @@ describe('combat', () => {
     expect(g.player.x).toBe(1); // the step still happens
   });
 
-  /** Block the goblin's blow, then let it land, so the bash window is open. */
+  /** Block the goblin's blow, so the kick window is open. */
   const blockThenLand = (g: Game) => {
     run(g, insideWindow);
     g.block();
-    run(g, G.attackTime - insideWindow + 0.02);
   };
 
   test('Space again after a good block shoves her back a tile', () => {

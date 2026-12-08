@@ -10,8 +10,6 @@ export interface Actor {
   cd: number | null;
   /** Seconds into the current attack, or null when not charging. The attack bar is charge / attackTime. */
   charge: number | null;
-  /** The player blocked this attack in its window; it lands softened. */
-  blocked: boolean;
   /** Seconds left stunned after a kick into a wall: she can't move or attack. */
   stun: number;
 }
@@ -98,7 +96,7 @@ export class Game {
     const entities = this.level.entities.map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false, stun: 0 });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0 });
     }
     this.s = {
       level: this.level,
@@ -207,7 +205,6 @@ export class Game {
       if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
       const safe = inWindow(a, def.attackTime, def.blockWindow);
       a.charge = null;
-      a.blocked = false;
       a.cd = def.recover;
       if (safe) {
         this.say(TEXT.dodged(def.name));
@@ -309,17 +306,18 @@ export class Game {
   }
 
   /**
-   * Space. Inside an attack's block window it blocks. Right after a good block (the same
+   * Space. Inside an attack's block window it blocks: the blow lands on the shield at once,
+   * softened, and the counter opens. Right after a good block (the same
    * 2 s as the counter) it kicks back the enemy who was blocked. Otherwise the shield
    * comes up too early and sticks for a moment.
    */
   block() {
     if (this.paused || this.s.blockLock > 0) return;
     const near = this.adjacentEnemies();
-    const caught = near.filter(({ a, def }) => !a.blocked && inWindow(a, def.attackTime, def.blockWindow));
-    for (const { a } of caught) a.blocked = true;
+    const caught = near.filter(({ a, def }) => inWindow(a, def.attackTime, def.blockWindow));
     if (caught.length > 0) {
       this.fb.blockRaised?.(true);
+      for (const { e, a } of caught) if (this.land(e, a, true)) return;
       this.fb.hudChanged?.();
       return;
     }
@@ -345,7 +343,6 @@ export class Game {
     this.s.counter = 0;
     this.s.counterTarget = null;
     a.charge = null;
-    a.blocked = false;
     const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
     this.fb.bumped?.(d, 0.2);
     const st = this.stairs();
@@ -366,6 +363,29 @@ export class Game {
       this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
     }
     this.fb.hudChanged?.();
+  }
+
+  /**
+   * An enemy's blow lands on the player now: in full, or softened by the shield (which
+   * opens the counter on her). Returns true if it broke the player's nerve.
+   */
+  private land(e: Entity, a: Actor, blocked: boolean) {
+    const p = this.player;
+    const def = ENEMIES[e.kind as keyof typeof ENEMIES];
+    a.charge = null;
+    a.cd = def.recover * jitter();
+    const dmg = blocked ? Math.round(def.damage * (1 - PLAYER.shield)) : def.damage;
+    this.s.morale -= dmg;
+    if (blocked) {
+      this.s.counter = PLAYER.counterTime;
+      this.s.counterTarget = e.id;
+    }
+    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked, def.damage - dmg);
+    this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
+    if (this.s.morale > 0) return false;
+    this.s.morale = 0;
+    this.finish(false);
+    return true;
   }
 
   /** Enemies on the four tiles around the player. */
@@ -400,24 +420,12 @@ export class Game {
       if (a.charge !== null) {
         a.charge += dt;
         if (a.charge < def.attackTime) continue;
-        const blocked = a.blocked;
-        a.charge = null;
-        a.blocked = false;
-        a.cd = def.recover * jitter();
-        if (dist !== 1) continue;
-        const dmg = blocked ? Math.round(def.damage * (1 - PLAYER.shield)) : def.damage;
-        this.s.morale -= dmg;
-        if (blocked) {
-          this.s.counter = PLAYER.counterTime;
-          this.s.counterTarget = e.id;
+        if (dist !== 1) {
+          a.charge = null;
+          a.cd = def.recover * jitter();
+          continue;
         }
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked, def.damage - dmg);
-        this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
-        if (this.s.morale <= 0) {
-          this.s.morale = 0;
-          this.finish(false);
-          return;
-        }
+        if (this.land(e, a, false)) return;
         continue;
       }
 
