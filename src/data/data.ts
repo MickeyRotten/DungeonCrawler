@@ -23,15 +23,20 @@ export interface EnemyDef {
   morale: number;
   /** Morale the player loses when an attack lands unblocked. */
   damage: number;
-  /** Seconds for the attack bar to fill. Lower is faster. */
+  /** Seconds her wind-up takes: the attack bar fills in this time, then the blow lands. */
   attackTime: number;
   /**
-   * Length of the perfect block / safe dodge window, as a share of the bar (0.18 = 18 %).
-   * Each attack puts it somewhere new, never in the first part of the bar (AI.windowEarliest).
+   * The parry window: the last this many seconds of her wind-up, drawn as the marked end of
+   * her bar. A swing that starts in it parries; a step away in it dodges cleanly.
    */
-  blockWindow: number;
-  /** Seconds she pauses after an attack before charging the next. */
-  recover: number;
+  parryWindow: number;
+  /** Her pause after an attack before the next wind-up: a random time from pauseMin to pauseMax seconds. */
+  pauseMin: number;
+  pauseMax: number;
+  /** Parries it takes to stagger her (shown as pips under her bar). */
+  stagger: number;
+  /** Whether a kick shoves her back a tile when she isn't staggered. If not, she doesn't budge. */
+  kickable: boolean;
   /** Seconds between steps while chasing. */
   moveEvery: number;
   /** What she says or does when you walk into her before a fight. */
@@ -88,9 +93,11 @@ export const ENEMY_LIMITS = {
   height: { min: 0.2, max: 1.2, whole: false, label: 'Size', scale: 1, unit: '' },
   morale: { min: 1, max: 99, whole: true, label: 'Morale', scale: 1, unit: '' },
   damage: { min: 0, max: 99, whole: true, label: 'Damage', scale: 1, unit: '' },
-  attackTime: { min: 0.3, max: 10, whole: false, label: 'Attack time', scale: 1, unit: ' seconds' },
-  blockWindow: { min: 0.05, max: 0.7, whole: false, label: 'The perfect block window', scale: 100, unit: ' %' },
-  recover: { min: 0, max: 10, whole: false, label: 'Rest after attacking', scale: 1, unit: ' seconds' },
+  attackTime: { min: 0.2, max: 10, whole: false, label: 'Wind-up', scale: 1, unit: ' seconds' },
+  parryWindow: { min: 0.05, max: 0.5, whole: false, label: 'The parry window', scale: 1, unit: ' seconds' },
+  pauseMin: { min: 0, max: 10, whole: false, label: 'Shortest pause', scale: 1, unit: ' seconds' },
+  pauseMax: { min: 0, max: 10, whole: false, label: 'Longest pause', scale: 1, unit: ' seconds' },
+  stagger: { min: 1, max: 9, whole: true, label: 'Stagger pips', scale: 1, unit: '' },
   moveEvery: { min: 0.2, max: 10, whole: false, label: 'Step time', scale: 1, unit: ' seconds' },
 } as const;
 
@@ -117,6 +124,8 @@ export function enemyProblems(id: string, all: Record<string, EnemyDef>, npcList
       out.push(`${lim.label} must be ${lim.whole ? 'a whole number ' : ''}from ${lim.min * lim.scale} to ${lim.max * lim.scale}${lim.unit}.`);
     }
   }
+  if (e.pauseMax < e.pauseMin) out.push('Her longest pause can’t be shorter than her shortest.');
+  if (e.parryWindow > e.attackTime) out.push('The parry window can’t be longer than her whole wind-up.');
   if (!e.bump.some((l) => l.trim())) out.push('She needs at least one line for when you walk into her.');
   if (!e.death.trim()) out.push('She needs a line for when she runs away.');
   return out;

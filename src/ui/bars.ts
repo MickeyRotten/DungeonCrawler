@@ -1,8 +1,9 @@
 // Enemy attack bars: a sword icon and a bar that fills as the enemy winds up a blow.
-// A stunned enemy shows a star icon and a bar that drains until she recovers.
-// The end of the bar is the block / safe dodge window. A bar sits above the enemy's
-// head when she is on screen, and at the screen edge on her side when she is not, so an
-// attack from behind is never a surprise.
+// The marked end of the bar is the parry window (swing to parry, step away to dodge).
+// Under the bar sit her stagger pips, one filled per parry. A staggered or stunned enemy
+// shows a star icon and a bar that drains until she recovers.
+// A bar sits above the enemy's head when she is on screen, and at the screen edge on her
+// side when she is not, so an attack from behind is never a surprise.
 
 import { ENEMIES, PLAYER, isEnemy } from '../game/content';
 import { chargeOf, inWindow, type GameState } from '../game/game';
@@ -28,28 +29,34 @@ export function renderBars(s: GameState, view: View, layer: HTMLElement) {
     const a = s.actors.get(e.id);
     const def = ENEMIES[e.kind];
     if (!a) continue;
-    const stunned = a.stun > 0;
-    const c = stunned ? a.stun / PLAYER.stunTime : chargeOf(a, def.attackTime);
-    if (c === null) continue;
+    const dazed = a.staggered > 0 ? 'staggered' : a.stun > 0 ? 'stun' : '';
+    const c = a.staggered > 0 ? a.staggered / PLAYER.staggerTime : a.stun > 0 ? a.stun / PLAYER.stunTime : chargeOf(a, def.attackTime);
+    // Between attacks the bar stays (empty) while she has pips filled, so they stay in view.
+    if (c === null && a.stagger === 0) continue;
     live.add(e.id);
     let el = bars.get(e.id);
     if (!el) {
       el = document.createElement('div');
       el.className = 'ebar';
-      el.innerHTML = `<span class="ico">${SWORD}</span><span class="track"><i class="win"></i><b class="fill"></b></span><span class="dir"></span>`;
+      el.innerHTML = `<span class="ico">${SWORD}</span><span class="col"><span class="track"><i class="win"></i><b class="fill"></b></span><span class="pips"></span></span><span class="dir"></span>`;
       layer.append(el);
       bars.set(e.id, el);
     }
-    const win = el.querySelector('.win') as HTMLElement;
-    win.style.left = `${a.win * 100}%`;
-    win.style.width = `${def.blockWindow * 100}%`;
-    (el.querySelector('.fill') as HTMLElement).style.width = `${c * 100}%`;
-    el.classList.toggle('hot', !stunned && inWindow(a, def.attackTime, def.blockWindow));
-    const state = stunned ? 'stun' : 'charge';
-    if (el.dataset.state !== state) {
-      el.dataset.state = state;
-      el.classList.toggle('stun', stunned);
-      el.querySelector('.ico')!.innerHTML = stunned ? STARS : SWORD;
+    (el.querySelector('.win') as HTMLElement).style.width = `${Math.min(1, def.parryWindow / def.attackTime) * 100}%`;
+    (el.querySelector('.fill') as HTMLElement).style.width = `${(c ?? 0) * 100}%`;
+    el.classList.toggle('hot', !dazed && inWindow(a, def.attackTime, def.parryWindow));
+    const pips = el.querySelector('.pips') as HTMLElement;
+    const filled = a.staggered > 0 ? def.stagger : a.stagger;
+    const key = `${filled}/${def.stagger}`;
+    if (pips.dataset.k !== key) {
+      pips.dataset.k = key;
+      pips.innerHTML = Array.from({ length: def.stagger }, (_, i) => `<i${i < filled ? ' class="on"' : ''}></i>`).join('');
+    }
+    if (el.dataset.state !== dazed) {
+      el.dataset.state = dazed;
+      el.classList.toggle('stun', dazed !== '');
+      el.classList.toggle('staggered', dazed === 'staggered');
+      el.querySelector('.ico')!.innerHTML = dazed ? STARS : SWORD;
     }
 
     const head = view.headOnScreen(e.id);

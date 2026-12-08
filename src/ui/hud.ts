@@ -115,7 +115,7 @@ export function flash(big = false) {
   );
 }
 
-/** A comic-style word that pops up in the middle of the screen: BLOCK!, COUNTER! and so on. */
+/** A comic-style word that pops up in the middle of the screen: STAGGERED!, KICK! and so on. */
 export function pop(word: string) {
   show($('pop'), word, 800);
 }
@@ -134,36 +134,26 @@ function show(el: HTMLElement, text: string, ms: number) {
   timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
 }
 
-/** "Block! (2 damage)" or "Perfect Block! (0 damage)" rising from the shield: how much got through. */
-export function blockedPrompt(perfect: boolean, taken: number) {
-  $('blockpop').classList.toggle('perfect', perfect);
-  show($('blockpop'), `${perfect ? 'Perfect Block!' : 'Block!'} (${taken} damage)`, 1100);
+/** "Parry! (2/3)" rising over the sword: how many parries she has taken toward a stagger. */
+export function parryPrompt(pips: number, of: number) {
+  show($('blockpop'), `Parry! (${pips}/${of})`, 1100);
 }
 
-/** Jolt the shield up high: a perfect block, or a blow taken on it. */
-export function raiseShield() {
-  const sh = $('shield');
-  sh.classList.remove('up');
-  void sh.getBoundingClientRect();
-  sh.classList.add('up');
-  setTimeout(() => sh.classList.remove('up'), 420);
-}
-
-/** The key helper at the bottom of the view: counter and kick right after a good block, else attack and block. */
-export function renderHint(s: GameState) {
+/**
+ * The key helper at the bottom of the view: attack and kick, or, with a staggered enemy in
+ * front, a reminder that both are big now.
+ */
+export function renderHint(s: GameState, staggered: boolean) {
   const el = $('hint');
-  const hot = s.counter > 0;
-  const text = hot
-    ? '<span><kbd>F</kbd>Counter-Attack!</span><span><kbd>Space</kbd>Kick!</span>'
-    : s.guard
-      ? '<span class="off"><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Blocking</span>'
-      : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Block</span>';
+  const text = staggered
+    ? '<span><kbd>F</kbd>Attack ×3!</span><span><kbd>Space</kbd>Kick!</span>'
+    : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Kick</span>';
   const hide = s.mode !== 'walk' || s.dialogue.length > 0 || s.over !== null;
   if (el.hidden !== hide) el.hidden = hide;
   if (el.dataset.t !== text) {
     el.dataset.t = text;
     el.innerHTML = text;
-    el.classList.toggle('hot', hot);
+    el.classList.toggle('hot', staggered);
   }
 }
 

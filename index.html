@@ -13,7 +13,6 @@
       <div class="view" id="view">
         <canvas id="gl" aria-label="View of the dungeon"></canvas>
         <img class="sword" id="sword" src="img/sword.webp" alt="" draggable="false" />
-        <img class="shield" id="shield" src="img/shield.webp" alt="" draggable="false" />
         <img class="kick" id="kick" src="img/kick.webp" alt="" draggable="false" />
         <div class="blockpop" id="blockpop" aria-live="polite"></div>
         <div class="hint" id="hint" aria-hidden="true"></div>
@@ -35,7 +34,7 @@
         <div class="pad" id="pad" aria-label="Touch controls">
           <button data-k="q">Q</button><button data-k="w">W</button><button data-k="e">E</button>
           <button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
-          <button data-k="m">Map</button><button class="f" data-k="f">F</button><button data-k="b" class="b">Block</button>
+          <button data-k="m">Map</button><button class="f" data-k="f">F</button><button data-k="b" class="b">Kick</button>
         </div>
 
         <div class="dlg" id="dlg" role="dialog" aria-live="polite">
@@ -55,7 +54,7 @@
         </div>
         <div class="box logw">
           <ol id="log"></ol>
-          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · Space block · M map · bump to interact</div>
+          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · Space kick · M map · bump to interact</div>
         </div>
       </div>
     </div>
