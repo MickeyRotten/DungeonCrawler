@@ -102,6 +102,13 @@ export const AI = {
   giveUp: 3,
   /** Seconds an enemy waits after stepping next to the player before charging. */
   firstAttackDelay: 0.35,
+  /**
+   * When an enemy flees, the others close by falter this many seconds before moving or
+   * attacking, so one stepping into her place can't be mistaken for her.
+   */
+  falter: 1.2,
+  /** How close (in tiles, as the crow flies) the others must be to see her flee. */
+  falterRange: 4,
   idleRecheck: 0.5,
   jitter: 0.15,
   /**
@@ -149,6 +156,7 @@ export const TEXT = {
   bashPush: (name: string) => `You kick the ${name.toLowerCase()} back a step.`,
   bashSlam: (name: string, what: string, n: number) =>
     `You kick the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
+  falter: 'Seeing her run, the others hesitate.',
   varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',

@@ -340,7 +340,17 @@ export class Game {
     this.s.entities = this.s.entities.filter((q) => q !== e);
     this.s.actors.delete(e.id);
     this.fb.entitiesChanged?.();
-    return isEnemy(e.kind) ? ENEMIES[e.kind].death : '';
+    if (!isEnemy(e.kind)) return '';
+    // The others close by falter: a short pause before any of them moves or starts an attack.
+    // An attack already winding up still comes.
+    let faltered = false;
+    for (const o of this.s.entities) {
+      const a = this.s.actors.get(o.id);
+      if (!a || a.charge !== null || Math.abs(o.x - e.x) + Math.abs(o.z - e.z) > AI.falterRange) continue;
+      a.cd = Math.max(a.cd ?? 0, AI.falter);
+      faltered = true;
+    }
+    return faltered ? `${ENEMIES[e.kind].death} ${TEXT.falter}` : ENEMIES[e.kind].death;
   }
 
   /**
