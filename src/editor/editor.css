@@ -1,0 +1,123 @@
+/* The level editor: same black-and-white look and fonts as the game. */
+:root { color-scheme: dark; --k: #000; --d: #555; --l: #aaa; --w: #fff; --bad: #ff5b5b; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; height: 100vh;
+  background: #000; color: var(--w);
+  font: 17px/1.3 'Patrick Hand', 'Comic Sans MS', cursive;
+}
+h1, h2 { font-family: Bangers, Impact, sans-serif; font-weight: 400; letter-spacing: .05em; margin: 0; }
+h1 { font-size: 26px; margin-right: 8px; }
+h2 { font-size: 20px; margin-bottom: 6px; }
+.sm { font-family: 'Patrick Hand', cursive; font-size: 14px; color: var(--l); letter-spacing: 0; margin-left: 6px; }
+
+button, select, input { font: inherit; color: inherit; }
+button {
+  border: 2px solid var(--w); border-radius: 8px; background: #000; padding: 3px 12px; cursor: pointer;
+}
+button:hover { background: #222; }
+button.main { background: var(--w); color: #000; font-family: Bangers, Impact, sans-serif; font-size: 19px; letter-spacing: .05em; }
+button.main:hover { background: #ddd; }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--w); outline-offset: 2px; }
+input, select { background: #111; border: 2px solid var(--d); border-radius: 6px; padding: 2px 6px; }
+input[type='number'] { width: 4.2em; }
+
+.top { display: flex; align-items: center; gap: 16px; padding: 8px 14px; border-bottom: 2px solid #222; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { border-color: #444; font-family: Bangers, Impact, sans-serif; font-size: 19px; letter-spacing: .05em; padding: 3px 16px; }
+.tabs button[aria-selected='true'] { background: var(--w); color: #000; border-color: var(--w); }
+.status { flex: 1; text-align: right; color: var(--l); min-height: 1.3em; }
+.grow { flex: 1; }
+
+/* A page fills the rest of the window. */
+.page { flex: 1; min-height: 0; }
+.page[hidden] { display: none !important; }
+.bar { grid-area: bar; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 2px solid #222; }
+.bar label { display: flex; align-items: center; gap: 6px; }
+.bar h2 { margin: 0 8px 0 0; font-size: 24px; }
+
+/* Levels page */
+.page.levels { display: grid; grid-template: auto 1fr auto / 290px 1fr; grid-template-areas: 'bar bar' 'side stage' 'side foot'; }
+
+.side { grid-area: side; overflow-y: auto; padding: 12px 14px; border-right: 2px solid #222; display: flex; flex-direction: column; gap: 18px; }
+.row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.row #name { flex: 1; min-width: 0; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; padding: 2px 10px; margin-left: -2px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button[aria-pressed='true'], .palette button[aria-pressed='true'] { background: var(--w); color: #000; }
+.wide { width: 100%; margin-top: 8px; }
+
+.palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.palette button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px 4px; font-size: 14px; line-height: 1.1; }
+.palette canvas { width: 42px; height: 42px; image-rendering: pixelated; }
+
+.stage { grid-area: stage; overflow: auto; display: grid; place-items: center; padding: 16px; min-height: 0; }
+#map { display: block; cursor: crosshair; touch-action: none; }
+
+.foot { grid-area: foot; padding: 6px 16px 10px; border-top: 2px solid #222; }
+.help { font-size: 14px; color: var(--l); }
+.problems { list-style: none; margin: 6px 0 0; padding: 0; max-height: 7.5em; overflow-y: auto; }
+.problems li { color: var(--bad); cursor: pointer; }
+.problems li.ok { color: var(--l); cursor: default; }
+.problems li:hover:not(.ok) { text-decoration: underline; }
+
+/* Enemies and NPCs pages: a list on the left, the chosen one's form on the right. */
+.page.data { display: flex; flex-direction: column; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; }
+.roster { list-style: none; margin: 0; padding: 10px; overflow-y: auto; border-right: 2px solid #222; display: flex; flex-direction: column; gap: 6px; }
+.roster button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 8px; }
+.roster img { width: 40px; height: 40px; object-fit: contain; background: #e8e8e8; border-radius: 4px; }
+.roster .who { flex: 1; }
+.roster .chip { font-family: Bangers, Impact, sans-serif; font-size: 18px; border: 2px solid currentColor; border-radius: 6px; padding: 0 6px; }
+.roster button[aria-pressed='true'] { background: var(--w); color: #000; }
+.roster button.bad { border-color: var(--bad); }
+.form { overflow-y: auto; padding: 14px 20px 30px; }
+.form > p { color: var(--l); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 32px; }
+.field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 14px; max-width: 520px; }
+.field > label { font-family: Bangers, Impact, sans-serif; font-size: 18px; letter-spacing: .04em; }
+.field small, .tilecard small { color: var(--l); font-size: 14px; }
+.field textarea { resize: vertical; font: inherit; color: inherit; background: #111; border: 2px solid var(--d); border-radius: 6px; padding: 4px 6px; max-width: none; }
+.field input.char { width: 3em; text-align: center; font-family: Bangers, Impact, sans-serif; font-size: 20px; }
+.field:has(textarea), .form > .field { max-width: 1060px; }
+.inline { display: flex; align-items: center; gap: 10px; }
+.inline input[type='range'] { flex: 1; accent-color: #fff; }
+.formproblems { list-style: none; padding: 8px 12px; margin: 6px 0 14px; border: 2px solid var(--bad); border-radius: 8px; color: var(--bad); max-width: 1060px; }
+.formproblems[hidden] { display: none; }
+.formfoot { display: flex; justify-content: flex-end; max-width: 1060px; }
+button.danger { border-color: var(--bad); color: var(--bad); }
+
+/* Picture chooser. A sprite stands on the floor of a corridor-sized box. */
+.picker { display: flex; flex-direction: column; gap: 6px; }
+.pview { width: 200px; height: 200px; border: 2px solid var(--d); border-radius: 8px; overflow: hidden; }
+.picker.sprite .pview {
+  display: flex; align-items: flex-end; justify-content: center;
+  background: linear-gradient(#2a2a2a, #111 60%, #3a3a3a 60%, #1a1a1a);
+}
+.picker.sprite .pview img { display: block; max-width: 100%; object-fit: contain; object-position: bottom; }
+.picker.tile .pview { background-size: 100% 100%; background-color: #111; }
+.picker.tile.repeat .pview { background-size: 50% 50%; background-repeat: repeat; }
+.prow { display: flex; gap: 6px; }
+.prow select { flex: 1; min-width: 0; max-width: 200px; }
+
+/* Tiles page */
+.tiles { display: flex; gap: 32px; flex-wrap: wrap; padding: 16px 20px; overflow-y: auto; }
+.tilecard { display: flex; flex-direction: column; gap: 6px; width: 240px; }
+.tilecard h3 { margin: 0; font-family: Bangers, Impact, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: .05em; }
+.tilecard .pview { width: 240px; height: 240px; }
+.tilecard .prow select { max-width: none; }
+
+/* The Stairs box, and the label by the mouse on the map. */
+.stairs { border: 2px solid var(--w); border-radius: 10px; padding: 10px 12px; }
+.stairs p { margin: 0 0 8px; }
+.stairs select { flex: 1; min-width: 0; }
+.stairs .sm { margin-left: 0; }
+.coords {
+  position: fixed; z-index: 5; pointer-events: none; padding: 1px 8px; border-radius: 6px;
+  background: var(--w); color: #000; border: 2px solid #000; font-size: 15px; white-space: nowrap;
+}
+.coords[hidden] { display: none; }

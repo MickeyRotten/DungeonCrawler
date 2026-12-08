@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { blockErrors, distances, isFloor, parseLevel } from '../src/world/level';
+import { blockErrors, distances, formatLevel, isFloor, parseLevel } from '../src/world/level';
 
 const text = readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8');
 const level = parseLevel(text);
@@ -92,9 +92,16 @@ describe('the level parser', () => {
     expect(blocks(['...', '.@>', '...'])[0]).toMatch(/room can't be on the edge/);
   });
 
+  test('reads stairs up and down, and where linked stairs lead', () => {
+    const l = parseLevel(`name: Two\nexit: 3,2 to 02-next.txt 5,6\nmap:\n#####\n#.><#\n#####`);
+    expect(l.entities.map((e) => e.kind)).toEqual(['stairs', 'upstairs']); // no player start: fine on a lower floor
+    expect(l.exits).toEqual([{ x: 2, z: 1, to: '02-next.txt', tx: 4, tz: 5 }]);
+    expect(formatLevel(l.name, l.facing, ['#####', '#.><#', '#####'], [], l.exits)).toContain('exit: 3,2 to 02-next.txt 5,6');
+  });
+
   test('rejects broken maps', () => {
-    expect(() => parseLevel(map(['####', '#..#', '####']))).toThrow(/player/);
-    expect(() => parseLevel(map(['#####', '#@>>#', '#####']))).toThrow(/stairs/);
+    expect(() => parseLevel(map(['#####', '#@@>#', '#####']))).toThrow(/only one player/);
+    expect(() => parseLevel(`exit: 3 to 02.txt 1,1\nmap:\n#@>#`)).toThrow(/exit must look like/);
     expect(() => parseLevel(map(['#####', '#@>#', '#####']))).toThrow(/characters long/);
     expect(() => parseLevel(map(['#####', '#@>x#', '#####']))).toThrow(/unknown character/);
     expect(() => parseLevel(`facing: Q\nmap:\n#@>#`)).toThrow(/facing/);

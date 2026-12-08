@@ -1,0 +1,38 @@
+{
+  "goblin": {
+    "name": "Goblin",
+    "char": "G",
+    "img": "img/goblin.png",
+    "height": 0.7,
+    "morale": 8,
+    "damage": 3,
+    "attackTime": 1.1,
+    "blockWindow": 0.18,
+    "recover": 0.7,
+    "moveEvery": 0.8,
+    "bump": [
+      "The goblin grins and jingles her belt of stolen keys at you.",
+      "\"Nice boots. Mine now. Hand them over.\"",
+      "She bonks your shin with the club, just to see what happens."
+    ],
+    "death": "The goblin yelps, drops her loot and scampers off into the dark."
+  },
+  "slime": {
+    "name": "Slime",
+    "char": "S",
+    "img": "img/slime.png",
+    "height": 0.8,
+    "morale": 6,
+    "damage": 2,
+    "attackTime": 1.8,
+    "blockWindow": 0.25,
+    "recover": 1,
+    "moveEvery": 1.15,
+    "bump": [
+      "The slime grins and lets a drip fall on your boot.",
+      "\"Ooh, a warm one. Come closer.\"",
+      "You sink wrist-deep into goo. She giggles."
+    ],
+    "death": "The slime bursts with a wet splat and seeps into the cracks."
+  }
+}

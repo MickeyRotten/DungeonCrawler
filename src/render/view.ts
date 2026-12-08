@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { SPRITES } from '../game/content';
+import { TILE_ART } from '../data/data';
 import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor } from '../world/level';
 
@@ -37,7 +38,11 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 100);
   private world = new THREE.Group();
-  private stairsMesh: THREE.Mesh;
+  /** Every staircase on the floor; rebuilt with the floor. */
+  private stairs = new THREE.Group();
+  private stairsGeo = new THREE.PlaneGeometry(0.9, 0.9);
+  private stairsDown = new THREE.MeshBasicMaterial({ map: canvasTexture(64, (g, s) => drawStairs(g, s, false)) });
+  private stairsUp = new THREE.MeshBasicMaterial({ map: canvasTexture(64, (g, s) => drawStairs(g, s, true)) });
   private sprites = new Map<number, SpriteData>();
   private aspects = new Map<string, number>();
   private spriteTex = new Map<string, THREE.Texture>();
@@ -62,9 +67,9 @@ export class View {
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       return t;
     };
-    this.wallMat = new THREE.MeshBasicMaterial({ map: load('img/wall.jpg') });
-    this.floorTex = load('img/floor.jpg', true);
-    this.ceilTex = load('img/ceiling.jpg', true);
+    this.wallMat = new THREE.MeshBasicMaterial({ map: load(TILE_ART.wall) });
+    this.floorTex = load(TILE_ART.floor, true);
+    this.ceilTex = load(TILE_ART.ceiling, true);
 
     for (const [kind, def] of Object.entries(SPRITES)) {
       const t = loader.load(def.img, (tex) => {
@@ -76,12 +81,7 @@ export class View {
       this.spriteTex.set(kind, t);
     }
 
-    this.stairsMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.9, 0.9),
-      new THREE.MeshBasicMaterial({ map: canvasTexture(64, drawStairs) }),
-    );
-    this.stairsMesh.rotation.x = -Math.PI / 2;
-    this.scene.add(this.world, this.stairsMesh);
+    this.scene.add(this.world, this.stairs);
 
     const resize = () => {
       const w = container.clientWidth;
@@ -151,8 +151,14 @@ export class View {
       m.position.set((w - 1) / 2, y, (h - 1) / 2);
       this.world.add(m);
     }
-    const stairs = entities.find((e) => e.kind === 'stairs');
-    if (stairs) this.stairsMesh.position.set(stairs.x, 0.005, stairs.z);
+    this.stairs.clear();
+    for (const e of entities) {
+      if (e.kind !== 'stairs' && e.kind !== 'upstairs') continue;
+      const m = new THREE.Mesh(this.stairsGeo, e.kind === 'stairs' ? this.stairsDown : this.stairsUp);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(e.x, 0.005, e.z);
+      this.stairs.add(m);
+    }
   }
 
   // ---------- sprites ----------
@@ -290,15 +296,17 @@ function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, size: n
   return t;
 }
 
-function drawStairs(g: CanvasRenderingContext2D, s: number) {
+/** A hatch in the floor: steps going down into the dark, or (up) light steps climbing out. */
+function drawStairs(g: CanvasRenderingContext2D, s: number, up: boolean) {
   const k = s / 128;
   g.fillStyle = '#555';
   g.fillRect(0, 0, s, s);
-  g.fillStyle = '#000';
+  g.fillStyle = up ? '#ddd' : '#000';
   g.fillRect(14 * k, 14 * k, 100 * k, 100 * k);
   for (let i = 0; i < 5; i++) {
-    g.fillStyle = i % 2 ? '#555' : '#aaa';
-    g.fillRect(14 * k, (14 + i * 16) * k, (100 - i * 12) * k, 12 * k);
+    g.fillStyle = up ? (i % 2 ? '#777' : '#333') : i % 2 ? '#555' : '#aaa';
+    const w = (100 - (up ? 4 - i : i) * 12) * k;
+    g.fillRect(14 * k, (14 + i * 16) * k, w, 12 * k);
   }
   g.strokeStyle = '#fff';
   g.lineWidth = 4 * k;

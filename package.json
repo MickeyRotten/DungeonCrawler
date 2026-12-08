@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "editor": "vite --open /editor.html",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vitest run && tsc --noEmit && vite build",

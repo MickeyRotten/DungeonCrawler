@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Editor · Monochrome Crawler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/editor/editor.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Editor</h1>
+      <nav class="tabs" role="tablist" aria-label="Pages">
+        <button type="button" role="tab" data-page="levels">Levels</button>
+        <button type="button" role="tab" data-page="enemies">Enemies</button>
+        <button type="button" role="tab" data-page="npcs">NPCs</button>
+        <button type="button" role="tab" data-page="tiles">Tiles</button>
+      </nav>
+      <div id="status" class="status" aria-live="polite"></div>
+    </header>
+
+    <section class="page levels" id="page-levels">
+      <div class="bar">
+        <label>Open
+          <select id="open" aria-label="Open a level"></select>
+        </label>
+        <button id="new" type="button">New</button>
+        <button id="fromdisk" type="button">Open file…</button>
+        <input id="diskfile" type="file" accept=".txt,text/plain" hidden />
+        <span class="grow"></span>
+        <label>File <input id="file" size="22" spellcheck="false" /></label>
+        <button id="save" type="button" class="main">Save</button>
+        <button id="download" type="button">Download</button>
+        <button id="play" type="button" class="main">Play</button>
+      </div>
+      <aside class="side">
+        <section>
+          <h2>Level</h2>
+          <label class="row">Name <input id="name" spellcheck="false" /></label>
+          <div class="row">Size
+            <input id="bw" type="number" min="1" max="40" aria-label="Blocks across" /> ×
+            <input id="bh" type="number" min="1" max="40" aria-label="Blocks down" /> blocks
+          </div>
+          <div class="row">Player faces <span class="seg" id="facing"></span></div>
+        </section>
+        <section>
+          <h2>Blocks <span class="sm">R turns · Shift+R back</span></h2>
+          <div class="palette" id="blocks"></div>
+          <button id="turn" type="button" class="wide">Turn ↻</button>
+        </section>
+        <section>
+          <h2>Things</h2>
+          <div class="palette" id="things"></div>
+        </section>
+        <section id="stairs-panel" class="stairs" hidden>
+          <h2 id="stairs-where">Stairs</h2>
+          <p id="stairs-now" class="sm"></p>
+          <label class="row">Lead to <select id="stairs-to" aria-label="Floor the stairs lead to"></select></label>
+          <div class="row">At
+            <input id="stairs-x" type="number" min="1" value="2" aria-label="Tiles across" /> ,
+            <input id="stairs-y" type="number" min="1" value="2" aria-label="Tiles down" />
+            <span class="sm">across, down</span>
+          </div>
+          <p id="stairs-none" class="sm" hidden>Make and save another floor first (New, then Save), then link to it.</p>
+          <div class="row">
+            <button id="stairs-link" type="button" class="main">Link both ways</button>
+            <button id="stairs-unlink" type="button">Unlink</button>
+          </div>
+          <p class="sm">Linking puts stairs the other way (up for down) on that tile, leading back here, and saves both floors. Unlinking takes those away again. Hover over a map to see a tile's place.</p>
+        </section>
+      </aside>
+
+      <main class="stage" id="stage">
+        <canvas id="map" aria-label="The level map"></canvas>
+      </main>
+      <div id="coords" class="coords" hidden></div>
+
+      <footer class="foot">
+        <div class="help">Click or drag to place · Click stairs with a stairs tool to set where they lead · Right-click: take a thing away, or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
+        <ul id="problems" class="problems" aria-live="polite"></ul>
+      </footer>
+    </section>
+
+    <section class="page data" id="page-enemies" hidden>
+      <div class="bar">
+        <h2>Enemies</h2>
+        <button id="enemy-new" type="button">New enemy</button>
+        <span class="grow"></span>
+        <button id="enemy-save" type="button" class="main">Save enemies</button>
+      </div>
+      <div class="split">
+        <ul class="roster" id="enemy-list" aria-label="Enemies"></ul>
+        <div class="form" id="enemy-form"></div>
+      </div>
+    </section>
+
+    <section class="page data" id="page-npcs" hidden>
+      <div class="bar">
+        <h2>NPCs</h2>
+        <span class="sm">The people you meet. Their lines and what they do are written in the game itself.</span>
+        <span class="grow"></span>
+        <button id="npc-save" type="button" class="main">Save NPCs</button>
+      </div>
+      <div class="split">
+        <ul class="roster" id="npc-list" aria-label="NPCs"></ul>
+        <div class="form" id="npc-form"></div>
+      </div>
+    </section>
+
+    <section class="page data" id="page-tiles" hidden>
+      <div class="bar">
+        <h2>Tiles</h2>
+        <span class="sm">Black-and-white pictures fit the game best.</span>
+        <span class="grow"></span>
+        <button id="tile-save" type="button" class="main">Save tiles</button>
+      </div>
+      <div class="tiles" id="tile-form"></div>
+    </section>
+
+    <script type="module" src="/src/editor/editor.ts"></script>
+  </body>
+</html>
