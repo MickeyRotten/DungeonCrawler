@@ -12,9 +12,10 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 ## What is here so far
 
 - `src/main.ts` – starts the game and connects the pieces below.
-- `src/world/catalog.ts` – the one list of blocks and things (player start, stairs, Varena, chests, enemies) levels are built from. The game and the level editor both read it, so a new piece is added here once. A new enemy also needs her stats in `ENEMIES` and her picture in `SPRITES` (`src/game/content.ts`).
+- `src/data/` – the game's editable content as plain data files: `enemies.json` (every enemy's name, map letter, picture, size, numbers and lines), `npcs.json` (Varena's name, picture and size) and `tiles.json` (wall, floor and ceiling pictures). The editor writes them; `data.ts` holds the rules they must follow.
+- `src/world/catalog.ts` – the blocks levels are built from, and the list of things that can stand on a map (player start, stairs, chests, plus every enemy and person from `src/data/`). The game and the editor both read it.
 - `src/world/level.ts` – the tile map: reads and writes level files and works out walking distances.
-- `editor.html`, `src/editor/` – the level editor (see below). It only runs with the dev server and isn't part of the built game.
+- `editor.html`, `src/editor/` – the editor (see below). It only runs with the dev server and isn't part of the built game.
 - `src/game/` – game rules (walking, fighting, enemy AI, what you have seen) and all text and numbers (`content.ts`).
 - `src/render/view.ts` – the three.js view: corridors and paper-doll sprites.
 - `src/ui/hud.ts` – morale, message log, dialogue, the map, pop-up words and end screen.
@@ -40,7 +41,9 @@ Starts the game at http://localhost:5173.
 npm run editor
 ```
 
-Starts the same dev server and opens the level editor (http://localhost:5173/editor.html):
+Starts the same dev server and opens the editor (http://localhost:5173/editor.html). It has four pages, behind the tabs at the top.
+
+**Levels**
 
 - **Open** a level from `src/levels/`, start a **New** one, or open a level file from anywhere on your computer.
 - Set the level's name, its size in 3 × 3 blocks and the way the player starts facing.
@@ -49,6 +52,19 @@ Starts the same dev server and opens the level editor (http://localhost:5173/edi
 - Problems (a corridor running into a wall, no player start or stairs) are listed at the bottom and framed in red on the map; click one to find it.
 - **Save** writes the file into `src/levels/`. **Download** saves a copy anywhere. **Play** opens the game in a new tab with the level as it is now, saved or not.
 - Ctrl+Z undoes, Ctrl+Y (or Ctrl+Shift+Z) redoes, Ctrl+S saves.
+- New enemies from the Enemies page show up in the Things list at once. Play saves any unsaved Enemies, NPCs or Tiles changes first (after asking), because the game reads the saved files.
+
+**Enemies**
+- Pick an enemy on the left to change her name, map letter, picture, size, fighting numbers (morale, damage, attack time, perfect block window, rest after attacking, step time) and lines. Each box says what it does.
+- New enemy makes one, starting as a copy of the one selected. Delete only works once no level uses her.
+- Changing a letter changes it in every level file too, when you save.
+- Anything wrong (a letter that's taken, a number out of range) is listed in red, and Save waits until it's fixed. Save enemies writes `src/data/enemies.json`.
+
+**NPCs:** Varena's name, picture and size. Her new name is used in the dialogue box and in what she says.
+
+**Tiles:** the pictures for walls, floor and ceiling. The floor and ceiling previews show the picture repeated, as in the game.
+
+**Pictures:** each picture box lists the pictures in `public/img`, or Upload… copies one from your computer into `public/img` (it never replaces a picture already there). Enemies and people look best as PNGs with a see-through background.
 
 ```bash
 npm run build

@@ -8,8 +8,8 @@
 //   #@V.....#
 //   ...
 //
-// Characters: # wall, . floor, and one letter for each thing in THINGS (src/world/catalog.ts):
-// @ player start, > stairs, G goblin, S slime, C chest, V Varena.
+// Characters: # wall, . floor, @ player start, > stairs, C chest, and a letter for each enemy
+// and person in src/data/ (G goblin, S slime, V Varena, ...). See THINGS in src/world/catalog.ts.
 // Every map line must be the same length. Anything outside the map counts as wall.
 //
 // Real levels are drawn in 3 × 3 blocks (see blockErrors), which keeps them easy to build
@@ -22,7 +22,7 @@ export type Dir = 0 | 1 | 2 | 3; // N E S W
 export const DX = [0, 1, 0, -1] as const;
 export const DZ = [-1, 0, 1, 0] as const;
 
-import { thingByChar, type EntityKind } from './catalog';
+import { THINGS, thingByChar, type EntityKind, type Thing } from './catalog';
 export type { EntityKind } from './catalog';
 
 export interface Entity {
@@ -53,7 +53,8 @@ export function isFloor(level: Pick<Level, 'width' | 'height' | 'floor'>, x: num
   return x >= 0 && z >= 0 && x < level.width && z < level.height && level.floor[z * level.width + x];
 }
 
-export function parseLevel(text: string): Level {
+/** Reads a level file. `things` is the list of letters to know (the editor passes its own). */
+export function parseLevel(text: string, things: Thing[] = THINGS): Level {
   let name = 'Untitled';
   let facing: Dir = 2;
   let inMap = false;
@@ -88,7 +89,7 @@ export function parseLevel(text: string): Level {
   const entities: Entity[] = [];
   rows.forEach((row, z) => {
     [...row].forEach((ch, x) => {
-      const thing = thingByChar(ch);
+      const thing = thingByChar(ch, things);
       if (ch !== '#' && ch !== '.' && !thing) {
         throw new Error(`map line ${z + 1}: unknown character "${ch}"`);
       }

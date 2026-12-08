@@ -2,24 +2,43 @@
 // them. The game reads levels with it and the level editor (editor.html) shows it as its
 // palette, so a new piece or a new kind of thing is added here once and both pick it up.
 //
-// A new enemy also needs her stats in ENEMIES and her picture in SPRITES (src/game/content.ts).
+// Enemies and people come from the data files in src/data/ (edited on the editor's Enemies
+// and NPCs pages), so adding one there adds her here too.
 
-/** Everything that can stand on a level's map, with its letter in the level file. */
-export const THINGS = [
+import { ENEMY_DATA, NPC_DATA, type EnemyDef, type NpcDef } from '../data/data';
+
+export interface Thing {
+  kind: string;
+  /** Its letter in a level file. */
+  char: string;
+  label: string;
+  /** Only one on a level: placing it again moves it. */
+  once: boolean;
+}
+
+/** The things every level can have that aren't enemies or people. */
+const FIXED: Thing[] = [
   { kind: 'player', char: '@', label: 'Player start', once: true },
   { kind: 'stairs', char: '>', label: 'Stairs down', once: true },
-  { kind: 'varena', char: 'V', label: 'Varena', once: true },
   { kind: 'chest', char: 'C', label: 'Chest', once: false },
-  { kind: 'goblin', char: 'G', label: 'Goblin', once: false },
-  { kind: 'slime', char: 'S', label: 'Slime', once: false },
-] as const;
+];
 
-export type EntityKind = (typeof THINGS)[number]['kind'];
-export type Thing = (typeof THINGS)[number];
+/** The full list: the fixed things, then each person (once per level), then each enemy. */
+export function makeThings(enemies: Record<string, EnemyDef>, npcs: Record<string, NpcDef>): Thing[] {
+  return [
+    ...FIXED,
+    ...Object.entries(npcs).map(([kind, n]) => ({ kind, char: n.char, label: n.name, once: true })),
+    ...Object.entries(enemies).map(([kind, e]) => ({ kind, char: e.char, label: e.name, once: false })),
+  ];
+}
+
+/** Everything that can stand on a level's map, with its letter in the level file. */
+export const THINGS: Thing[] = makeThings(ENEMY_DATA, NPC_DATA);
+
+export type EntityKind = string;
 
 /** The thing a level file letter stands for, if any. */
-export const thingByChar = (ch: string): Thing | undefined => THINGS.find((t) => t.char === ch);
-export const thingByKind = (kind: EntityKind): Thing => THINGS.find((t) => t.kind === kind)!;
+export const thingByChar = (ch: string, things: Thing[] = THINGS): Thing | undefined => things.find((t) => t.char === ch);
 
 /**
  * A 3 × 3 block. `open` says which edge middles are floor in its first turn, one bit per

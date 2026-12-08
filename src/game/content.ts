@@ -1,75 +1,25 @@
 // Game content: enemy stats, sprite sizes and every line of text, kept apart from the code.
 
+import { ENEMY_DATA, NPC_DATA } from '../data/data';
 import type { EntityKind } from '../world/level';
 
-export interface EnemyDef {
-  name: string;
-  /** The enemy's health: at 0 she loses her nerve and runs. */
-  morale: number;
-  /** Morale the player loses when an attack lands unblocked. */
-  damage: number;
-  /** Seconds for the attack bar to fill. Lower is faster. */
-  attackTime: number;
-  /**
-   * Length of the perfect block / safe dodge window, as a share of the bar (0.18 = 18 %).
-   * Each attack puts it somewhere new, never in the first part of the bar (AI.windowEarliest).
-   */
-  blockWindow: number;
-  /** Seconds she pauses after an attack before charging the next. */
-  recover: number;
-  /** Seconds between steps while chasing. */
-  moveEvery: number;
-  bump: string[];
-  death: string;
-}
-
-/** Stats for every enemy. Each key is a kind from THINGS (src/world/catalog.ts). */
-export const ENEMIES = {
-  goblin: {
-    name: 'Goblin',
-    morale: 8,
-    damage: 3,
-    attackTime: 1.1,
-    blockWindow: 0.18,
-    recover: 0.7,
-    moveEvery: 0.8,
-    bump: [
-      'The goblin grins and jingles her belt of stolen keys at you.',
-      '"Nice boots. Mine now. Hand them over."',
-      'She bonks your shin with the club, just to see what happens.',
-    ],
-    death: 'The goblin yelps, drops her loot and scampers off into the dark.',
-  },
-  slime: {
-    name: 'Slime',
-    morale: 6,
-    damage: 2,
-    attackTime: 1.8,
-    blockWindow: 0.25,
-    recover: 1.0,
-    moveEvery: 1.15,
-    bump: [
-      'The slime grins and lets a drip fall on your boot.',
-      '"Ooh, a warm one. Come closer."',
-      'You sink wrist-deep into goo. She giggles.',
-    ],
-    death: 'The slime bursts with a wet splat and seeps into the cracks.',
-  },
-} satisfies Partial<Record<EntityKind, EnemyDef>>;
-
-export type EnemyKind = keyof typeof ENEMIES;
+/** Stats, pictures and lines for every enemy, from src/data/enemies.json (edit them in the level editor). */
+export const ENEMIES = ENEMY_DATA;
+export type { EnemyDef } from '../data/data';
+export type EnemyKind = string;
 
 export function isEnemy(kind: EntityKind): kind is EnemyKind {
   return Object.hasOwn(ENEMIES, kind);
 }
 
 /** Sprite image and height in tiles for each kind that is drawn as a paper doll. */
-export const SPRITES: Partial<Record<EntityKind, { img: string; height: number }>> = {
-  goblin: { img: 'img/goblin.png', height: 0.7 },
-  slime: { img: 'img/slime.png', height: 0.8 },
+export const SPRITES: Record<string, { img: string; height: number }> = {
   chest: { img: 'img/chest.png', height: 0.46 },
-  varena: { img: 'img/varena.png', height: 0.9 },
+  ...Object.fromEntries(Object.entries({ ...ENEMY_DATA, ...NPC_DATA }).map(([k, d]) => [k, { img: d.img, height: d.height }])),
 };
+
+/** Varena, the guide at the start. Her name and picture come from src/data/npcs.json. */
+export const VARENA = NPC_DATA.varena;
 
 export const PLAYER = {
   morale: 20,
@@ -121,10 +71,10 @@ export const AI = {
   windowEarliest: 0.3,
 };
 
-/** Varena is the tutorial: she blocks the way out of the start until you talk to her. */
+/** The guide at the start (Varena unless renamed) is the tutorial: she blocks the way out of the start until you talk to her. */
 export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
-  "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
+  `I'm ${VARENA.name}. Sorceress. Mostly fireballs, occasionally the intended target.`,
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
   "Swing at them while they're on guard and you'll barely scratch them. Hold Space to hide behind your shield: it takes half the sting out, but you can't swing while you do.",
   'When one winds up a swing, a bar fills over her head. See the striped part? It moves every time. That is your moment.',
@@ -158,7 +108,7 @@ export const TEXT = {
   bashSlam: (name: string, what: string, n: number) =>
     `You kick the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
   falter: 'Seeing her run, the others hesitate.',
-  varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
+  varenaGone: `${VARENA.name} snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.`,
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',
   loseTitle: 'Your nerve breaks',

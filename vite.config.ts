@@ -3,12 +3,25 @@ import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const LEVELS = resolve(import.meta.dirname, 'src/levels');
+const DATA = resolve(import.meta.dirname, 'src/data');
+const ART = resolve(import.meta.dirname, 'public/img');
+/** The data files the editor may write. */
+const DATA_FILES = ['enemies.json', 'npcs.json', 'tiles.json'];
+/** Picture names the editor may upload. */
+const ART_NAME = /^[\w-]+\.(png|jpe?g|webp|gif)$/i;
+
+async function body(req: AsyncIterable<unknown>): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
 /** Level file names the editor may write: letters, digits, - and _, ending in .txt. */
 const SAFE_NAME = /^[\w-]+\.txt$/;
 
 /**
- * Lets the level editor (editor.html) list and save the files in src/levels while the dev
- * server runs (npm run dev). Nothing of this goes into the built game.
+ * Lets the level editor (editor.html) list and save the files in src/levels, save the data
+ * files in src/data and add pictures to public/img while the dev server runs. Nothing of
+ * this goes into the built game.
  */
 function levelFiles(): Plugin {
   return {
@@ -26,14 +39,47 @@ function levelFiles(): Plugin {
           if (req.method === 'POST') {
             const file = new URL(req.url ?? '', 'http://x').searchParams.get('file') ?? '';
             if (!SAFE_NAME.test(file)) throw new Error('bad file name');
-            const chunks: Buffer[] = [];
-            for await (const c of req) chunks.push(c as Buffer);
-            await writeFile(resolve(LEVELS, file), Buffer.concat(chunks).toString('utf8'));
+            await writeFile(resolve(LEVELS, file), (await body(req)).toString('utf8'));
             res.end('saved');
             return;
           }
           res.statusCode = 405;
           res.end();
+        } catch (e) {
+          res.statusCode = 400;
+          res.end(String(e instanceof Error ? e.message : e));
+        }
+      });
+      server.middlewares.use('/__editor/data', async (req, res) => {
+        try {
+          const file = new URL(req.url ?? '', 'http://x').searchParams.get('file') ?? '';
+          if (req.method !== 'POST' || !DATA_FILES.includes(file)) throw new Error('bad request');
+          const text = (await body(req)).toString('utf8');
+          JSON.parse(text); // never write a broken file
+          await writeFile(resolve(DATA, file), text);
+          res.end('saved');
+        } catch (e) {
+          res.statusCode = 400;
+          res.end(String(e instanceof Error ? e.message : e));
+        }
+      });
+      server.middlewares.use('/__editor/art', async (req, res) => {
+        try {
+          if (req.method === 'GET') {
+            const names = (await readdir(ART)).filter((n) => ART_NAME.test(n)).sort();
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(names.map((n) => `img/${n}`)));
+            return;
+          }
+          const name = new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? '';
+          if (req.method !== 'POST' || !ART_NAME.test(name)) throw new Error('bad picture name');
+          // Never replace a picture: add -2, -3, ... to the name if it is taken.
+          const taken = new Set(await readdir(ART));
+          const dot = name.lastIndexOf('.');
+          let final = name;
+          for (let n = 2; taken.has(final); n++) final = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
+          await writeFile(resolve(ART, final), await body(req));
+          res.end(`img/${final}`);
         } catch (e) {
           res.statusCode = 400;
           res.end(String(e instanceof Error ? e.message : e));

@@ -9,6 +9,13 @@ import { renderSlash, slash } from './ui/slash';
 import { blockedPrompt, flash, kick, pop, raiseShield, renderHint, renderHud, showEnd, swing } from './ui/hud';
 import firstLevel from './levels/01-first-descent.txt?raw';
 import { PLAYTEST_KEY } from './editor/playtest';
+import { VARENA } from './game/content';
+
+// Varena's name and picture in the dialogue box come from the data (src/data/npcs.json).
+const dlgImg = document.querySelector<HTMLImageElement>('#dlg img')!;
+dlgImg.src = VARENA.img;
+dlgImg.alt = VARENA.name;
+document.querySelector('#dlg .nm')!.textContent = VARENA.name;
 
 // The level editor's Play button opens the game with ?play=editor to try its level.
 const playtest = import.meta.env.DEV && new URLSearchParams(location.search).get('play') === 'editor';

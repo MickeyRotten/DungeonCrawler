@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { SPRITES } from '../game/content';
+import { TILE_ART } from '../data/data';
 import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor } from '../world/level';
 
@@ -62,9 +63,9 @@ export class View {
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       return t;
     };
-    this.wallMat = new THREE.MeshBasicMaterial({ map: load('img/wall.jpg') });
-    this.floorTex = load('img/floor.jpg', true);
-    this.ceilTex = load('img/ceiling.jpg', true);
+    this.wallMat = new THREE.MeshBasicMaterial({ map: load(TILE_ART.wall) });
+    this.floorTex = load(TILE_ART.floor, true);
+    this.ceilTex = load(TILE_ART.ceiling, true);
 
     for (const [kind, def] of Object.entries(SPRITES)) {
       const t = loader.load(def.img, (tex) => {

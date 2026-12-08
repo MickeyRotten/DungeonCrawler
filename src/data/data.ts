@@ -1,0 +1,113 @@
+// The game's editable content, kept as plain data files next to this one:
+//   enemies.json  every enemy: name, level letter, picture, size, fighting numbers and lines
+//   npcs.json     the people you meet (just Varena for now): name, letter, picture, size
+//   tiles.json    the pictures for walls, floor and ceiling
+// The level editor (editor.html) edits these files; the game reads them as they are.
+// The rules a value must follow are here too, so the editor and the tests agree.
+
+import enemies from './enemies.json';
+import npcs from './npcs.json';
+import tiles from './tiles.json';
+
+export interface EnemyDef {
+  name: string;
+  /** Her letter on a level map. */
+  char: string;
+  /** Picture, a path under public/ (img/goblin.png). */
+  img: string;
+  /** How tall she stands, in tiles (1 = as tall as the corridor). */
+  height: number;
+  /** The enemy's health: at 0 she loses her nerve and runs. */
+  morale: number;
+  /** Morale the player loses when an attack lands unblocked. */
+  damage: number;
+  /** Seconds for the attack bar to fill. Lower is faster. */
+  attackTime: number;
+  /**
+   * Length of the perfect block / safe dodge window, as a share of the bar (0.18 = 18 %).
+   * Each attack puts it somewhere new, never in the first part of the bar (AI.windowEarliest).
+   */
+  blockWindow: number;
+  /** Seconds she pauses after an attack before charging the next. */
+  recover: number;
+  /** Seconds between steps while chasing. */
+  moveEvery: number;
+  /** What she says or does when you walk into her before a fight. */
+  bump: string[];
+  /** The line when she runs away. */
+  death: string;
+}
+
+export interface NpcDef {
+  name: string;
+  char: string;
+  img: string;
+  height: number;
+}
+
+export interface TileArt {
+  wall: string;
+  floor: string;
+  ceiling: string;
+}
+
+export const ENEMY_DATA: Record<string, EnemyDef> = enemies;
+export const NPC_DATA: Record<string, NpcDef> = npcs;
+export const TILE_ART: TileArt = tiles;
+
+/** Letters that mean something else on a map: wall, floor, player start, stairs, chest. */
+export const RESERVED_CHARS = ['#', '.', '@', '>', 'C'];
+
+/** The range each enemy number must be in, and whether it must be whole. */
+export const ENEMY_LIMITS = {
+  height: { min: 0.2, max: 1.2, whole: false, label: 'Size', scale: 1, unit: '' },
+  morale: { min: 1, max: 99, whole: true, label: 'Morale', scale: 1, unit: '' },
+  damage: { min: 0, max: 99, whole: true, label: 'Damage', scale: 1, unit: '' },
+  attackTime: { min: 0.3, max: 10, whole: false, label: 'Attack time', scale: 1, unit: ' seconds' },
+  blockWindow: { min: 0.05, max: 0.7, whole: false, label: 'The perfect block window', scale: 100, unit: ' %' },
+  recover: { min: 0, max: 10, whole: false, label: 'Rest after attacking', scale: 1, unit: ' seconds' },
+  moveEvery: { min: 0.2, max: 10, whole: false, label: 'Step time', scale: 1, unit: ' seconds' },
+} as const;
+
+/** What is wrong with a letter for a map (empty if it is fine). `others` are the letters taken. */
+export function charProblem(char: string, others: string[]): string {
+  if (!/^[A-Za-z0-9]$/.test(char)) return 'The map letter must be one letter or digit.';
+  if (RESERVED_CHARS.includes(char)) return `"${char}" already means something on the map.`;
+  if (others.includes(char)) return `"${char}" is already used by someone else.`;
+  return '';
+}
+
+/** Everything wrong with one enemy, in plain words (empty if she is fine). */
+export function enemyProblems(id: string, all: Record<string, EnemyDef>, npcList: Record<string, NpcDef> = NPC_DATA): string[] {
+  const e = all[id];
+  const out: string[] = [];
+  if (!e.name.trim()) out.push('She needs a name.');
+  const others = [...Object.entries(all).filter(([k]) => k !== id).map(([, o]) => o.char), ...Object.values(npcList).map((n) => n.char)];
+  const c = charProblem(e.char, others);
+  if (c) out.push(c);
+  if (!e.img) out.push('She needs a picture.');
+  for (const [key, lim] of Object.entries(ENEMY_LIMITS)) {
+    const v = e[key as keyof typeof ENEMY_LIMITS];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < lim.min || v > lim.max || (lim.whole && !Number.isInteger(v))) {
+      out.push(`${lim.label} must be ${lim.whole ? 'a whole number ' : ''}from ${lim.min * lim.scale} to ${lim.max * lim.scale}${lim.unit}.`);
+    }
+  }
+  if (!e.bump.some((l) => l.trim())) out.push('She needs at least one line for when you walk into her.');
+  if (!e.death.trim()) out.push('She needs a line for when she runs away.');
+  return out;
+}
+
+/** Everything wrong with one NPC (empty if fine). */
+export function npcProblems(id: string, all: Record<string, NpcDef>, enemyList: Record<string, EnemyDef> = ENEMY_DATA): string[] {
+  const n = all[id];
+  const out: string[] = [];
+  if (!n.name.trim()) out.push('She needs a name.');
+  const others = [...Object.entries(all).filter(([k]) => k !== id).map(([, o]) => o.char), ...Object.values(enemyList).map((e) => e.char)];
+  const c = charProblem(n.char, others);
+  if (c) out.push(c);
+  if (!n.img) out.push('She needs a picture.');
+  if (!(n.height >= ENEMY_LIMITS.height.min && n.height <= ENEMY_LIMITS.height.max)) {
+    out.push(`Her size must be from ${ENEMY_LIMITS.height.min} to ${ENEMY_LIMITS.height.max}.`);
+  }
+  return out;
+}
