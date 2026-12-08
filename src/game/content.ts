@@ -6,12 +6,18 @@ export type EnemyKind = 'goblin' | 'slime';
 
 export interface EnemyDef {
   name: string;
-  hp: number;
-  damage: [number, number];
+  /** The enemy's health: at 0 she loses her nerve and runs. */
+  morale: number;
+  /** Morale the player loses when an attack lands unblocked. */
+  damage: number;
+  /** Seconds for the attack bar to fill. Lower is faster. */
+  attackTime: number;
+  /** The last part of the bar, as a fraction (0.25 = the last 25 %), where a block or a perfect dodge works. */
+  blockWindow: number;
+  /** Seconds she pauses after an attack before charging the next. */
+  recover: number;
   /** Seconds between steps while chasing. */
   moveEvery: number;
-  /** Seconds between attacks while adjacent. */
-  attackEvery: number;
   bump: string[];
   death: string;
 }
@@ -19,10 +25,12 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   goblin: {
     name: 'Goblin',
-    hp: 8,
-    damage: [2, 4],
+    morale: 8,
+    damage: 3,
+    attackTime: 1.1,
+    blockWindow: 0.25,
+    recover: 0.7,
     moveEvery: 0.8,
-    attackEvery: 1.35,
     bump: [
       'The goblin grins and jingles her belt of stolen keys at you.',
       '"Nice boots. Mine now. Hand them over."',
@@ -32,10 +40,12 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   slime: {
     name: 'Slime',
-    hp: 6,
-    damage: [1, 3],
+    morale: 6,
+    damage: 2,
+    attackTime: 1.8,
+    blockWindow: 0.35,
+    recover: 1.0,
     moveEvery: 1.15,
-    attackEvery: 1.7,
     bump: [
       'The slime grins and lets a drip fall on your boot.',
       '"Ooh, a warm one. Come closer."',
@@ -58,15 +68,24 @@ export const SPRITES: Partial<Record<EntityKind, { img: string; height: number }
 };
 
 export const PLAYER = {
-  hp: 20,
-  damage: [2, 5] as [number, number],
+  morale: 20,
+  damage: [2, 4] as [number, number],
   attackCooldown: 0.55,
+  /** Share of an attack's damage the shield stops on a good block. */
+  shield: 0.6,
+  /** Seconds after a good block in which an attack deals double damage. */
+  counterTime: 2,
+  /** Seconds the shield is stuck after a block outside any window, so mashing Space does not work. */
+  fumble: 0.6,
+  /** Morale a perfect dodge gives back. */
+  perfectDodge: 1,
   chestHeal: 8,
 };
 
 export const AI = {
   chaseRange: 6,
-  firstAttackDelay: 0.45,
+  /** Seconds an enemy waits after stepping next to the player before charging. */
+  firstAttackDelay: 0.35,
   idleRecheck: 0.5,
   jitter: 0.15,
 };
@@ -87,13 +106,21 @@ export const TEXT = {
   wall: 'You bump into the wall. It does not budge.',
   swingEmpty: 'You swing at the empty air. Very heroic.',
   wontHit: "You'd rather not hit that.",
-  pressF: '(Press F to attack.)',
-  chest: (n: number) => `You open the chest: a healing potion! You drink it (+${n} HP).`,
+  pressF: '(Press F to attack, Space to block.)',
+  chest: (n: number) => `You open the chest: a flask of liquid courage! (+${n} morale)`,
   playerHit: (name: string, n: number) => `You hit the ${name.toLowerCase()} for ${n}.`,
+  counterHit: (name: string, n: number) => `Counter! You catch the ${name.toLowerCase()} off guard for ${n}.`,
   enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} lunges and hits you for ${n}.`,
+  blocked: (name: string, n: number) =>
+    n > 0
+      ? `You block the ${name.toLowerCase()}'s blow: only ${n} gets through. Strike back now!`
+      : `You block the ${name.toLowerCase()}'s blow completely. Strike back now!`,
+  fumble: 'You raise your shield too early and fumble it.',
+  dodged: (name: string) => `You step away. The ${name.toLowerCase()} swings at empty air.`,
+  perfectDodge: (name: string) => `Perfect dodge! The ${name.toLowerCase()} stumbles past you. (+1 morale)`,
   varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',
-  loseTitle: 'You died',
-  lose: 'The dungeon claims another hero. The slimes will be digesting you for weeks.',
+  loseTitle: 'Your nerve breaks',
+  lose: 'You flee screaming back the way you came. The slimes will be telling this story for weeks.',
 };
