@@ -1,8 +1,14 @@
 // Game rules: walking, bumping, fighting, enemy AI, and which tiles the player has seen.
 // No drawing happens here; the game tells its `Feedback` listener what happened.
 
-import { DX, DZ, type Dir, type Entity, type Level, distances, isExitKind, isFloor } from '../world/level';
+import { DX, DZ, type Dir, type Entity, type Level, distances, isExitKind, isFloor, stairsFoot, stairsWay } from '../world/level';
 import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
+
+/** The change in yaw that turns the shortest way from one facing to another. */
+const turnBy = (from: Dir, to: Dir) => {
+  const q = (to - from + 4) % 4;
+  return -(q === 3 ? -1 : q) * (Math.PI / 2);
+};
 
 export interface Actor {
   morale: number;
@@ -166,17 +172,24 @@ export class Game {
     this.memory.clear();
     this.level = this.dungeon.floors[this.dungeon.start];
     const { entities, actors, seen } = this.fresh(this.level);
-    // Start on the player start; a floor without one (tried from the editor) starts on its stairs.
+    // Start on the player start; a floor without one (tried from the editor) starts on its
+    // stairs (in front of stairs up, facing away).
     const start = this.level.entities.find((e) => e.kind === 'player') ?? this.level.entities.find((e) => isExitKind(e.kind));
     if (!start) throw new Error('the level needs a player start');
-    entities.unshift(this.playerAt(entities, start.x, start.z));
+    let facing = this.level.facing;
+    let at = { x: start.x, z: start.z };
+    if (start.kind === 'upstairs') {
+      at = stairsFoot(this.level, start.x, start.z);
+      facing = ((stairsWay(this.level, start.x, start.z) + 2) % 4) as Dir;
+    }
+    entities.unshift(this.playerAt(entities, at.x, at.z));
     this.s = {
       level: this.level,
       floor: this.dungeon.start,
       entities,
       seen,
-      facing: this.level.facing,
-      yaw: -this.level.facing * (Math.PI / 2),
+      facing,
+      yaw: -facing * (Math.PI / 2),
       morale: PLAYER.morale,
       maxMorale: PLAYER.morale,
       attackCd: 0,
@@ -244,9 +257,18 @@ export class Game {
     return this.s.entities.find((e) => e.x === x && e.z === z && isExitKind(e.kind));
   }
 
+  /** True for the foot of stairs up: kept clear, as the player arrives there. */
+  private isFoot(x: number, z: number): boolean {
+    return this.s.entities.some((e) => {
+      if (e.kind !== 'upstairs') return false;
+      const f = stairsFoot(this.level, e.x, e.z);
+      return f.x === x && f.z === z;
+    });
+  }
+
   /**
-   * The player stepped onto stairs. Linked stairs take her to the other floor, which is just
-   * as she left it if she has been there before. Stairs down that lead nowhere are the way
+   * The player stepped onto stairs down, or walked into the foot of stairs up. Linked stairs
+   * take her to the other floor, which is just as she left it if she has been there before. Stairs down that lead nowhere are the way
    * out: the game is won. Stairs up that lead nowhere don't go anywhere yet.
    */
   private takeStairs(st: Entity) {
@@ -266,7 +288,15 @@ export class Game {
     });
     const next = this.memory.get(link.to) ?? this.fresh(to);
     this.memory.delete(link.to);
-    const me = this.playerAt(next.entities, link.tx, link.tz);
+    // Arriving at stairs up: in front of them, facing away. At stairs down: on them.
+    const arriveUp = next.entities.some((e) => e.kind === 'upstairs' && e.x === link.tx && e.z === link.tz);
+    const at = arriveUp ? stairsFoot(to, link.tx, link.tz) : { x: link.tx, z: link.tz };
+    const me = this.playerAt(next.entities, at.x, at.z);
+    if (arriveUp) {
+      const away = ((stairsWay(to, link.tx, link.tz) + 2) % 4) as Dir;
+      this.s.yaw += turnBy(this.s.facing, away);
+      this.s.facing = away;
+    }
     this.level = to;
     Object.assign(this.s, {
       level: to,
@@ -279,11 +309,11 @@ export class Game {
       counterTarget: null,
     });
     // Face along the corridor if the stairs face a wall.
-    if (!isFloor(to, me.x + DX[this.s.facing], me.z + DZ[this.s.facing])) {
+    if (!arriveUp && !isFloor(to, me.x + DX[this.s.facing], me.z + DZ[this.s.facing])) {
       const open = ([0, 1, 2, 3] as Dir[]).find((d) => isFloor(to, me.x + DX[d], me.z + DZ[d]));
       if (open !== undefined) {
+        this.s.yaw += turnBy(this.s.facing, open);
         this.s.facing = open;
-        this.s.yaw = -open * (Math.PI / 2);
       }
     }
     this.reveal();
@@ -316,6 +346,14 @@ export class Game {
     if (e) {
       this.fb.bumped?.(d, 0.22);
       this.bump(e);
+      return;
+    }
+    // Stairs up fill their tile: walking into their foot climbs them.
+    const up = this.exitAt(nx, nz);
+    if (up?.kind === 'upstairs') {
+      this.fb.bumped?.(d, 0.12);
+      if (d === stairsWay(this.level, nx, nz)) this.takeStairs(up);
+      else this.say(TEXT.stairsSide);
       return;
     }
     // Stepping away from an enemy mid-attack: inside her window it is a clean dodge;
@@ -623,7 +661,8 @@ export class Game {
             !isFloor(this.level, nx, nz) ||
             this.entityAt(nx, nz) ||
             (nx === p.x && nz === p.z) ||
-            !!this.exitAt(nx, nz);
+            !!this.exitAt(nx, nz) ||
+            this.isFoot(nx, nz);
           if (!blocked) {
             e.x = nx;
             e.z = nz;

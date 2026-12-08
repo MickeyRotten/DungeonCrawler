@@ -112,6 +112,7 @@ export const TEXT = {
   down: (name: string) => `You take the stairs down to ${name}.`,
   up: (name: string) => `You climb the stairs up to ${name}.`,
   noWayUp: 'The stairs up are blocked with rubble. The only way is down.',
+  stairsSide: 'The stairs climb the other way. Go round to their foot.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',
   loseTitle: 'Your nerve breaks',

@@ -1,9 +1,11 @@
 {
   "stone": {
     "name": "Stone",
-    "atlas": "tilesets/stone.jpg?v=1796743107586",
+    "atlas": "tilesets/stone.jpg?v=1796744019475",
     "wall": "img/wall.jpg",
     "floor": "img/floor.jpg",
-    "ceiling": "img/ceiling.jpg"
+    "ceiling": "img/ceiling.jpg",
+    "stairsDown": "img/stairs-down.jpg",
+    "steps": "img/floor.jpg"
   }
 }

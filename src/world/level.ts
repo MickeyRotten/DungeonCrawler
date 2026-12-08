@@ -8,6 +8,9 @@
 //   exit: 5,8 to 02-the-depths.txt 11,2
 //                        (optional, any number: the stairs at 5 across, 8 down lead to the
 //                         tile 11 across, 2 down on that floor. Counted from 1, top left.)
+//   climb: 11,2 N        (optional, any number: the stairs up at 11 across, 2 down climb
+//                         north. You climb them by walking into their foot, the tile on
+//                         the other side. Without the line they climb away from an open side.)
 //   map:
 //   #########
 //   #@V.....#
@@ -51,6 +54,13 @@ export interface Exit {
   tz: number;
 }
 
+/** Which way the stairs up on a tile climb. */
+export interface Climb {
+  x: number;
+  z: number;
+  dir: Dir;
+}
+
 /** Stairs, up or down. */
 export const isExitKind = (kind: string) => kind === 'stairs' || kind === 'upstairs';
 
@@ -70,6 +80,8 @@ export interface Level {
   notes: string[];
   /** Where each linked staircase leads. Stairs without one end the game. */
   exits: Exit[];
+  /** Which way stairs up climb, where the file says. */
+  climbs: Climb[];
 }
 
 const DIR_LETTERS = 'NESW';
@@ -88,6 +100,7 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
   const rows: string[] = [];
   const notes: string[] = [];
   const exits: Exit[] = [];
+  const climbs: Climb[] = [];
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const line = raw.trimEnd();
     if (line.startsWith(';')) notes.push(line.slice(1).trim());
@@ -102,6 +115,7 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
         facing = d as Dir;
       } else if (key === 'tileset') tileset = value.trim();
       else if (key === 'exit') exits.push(parseExit(value));
+      else if (key === 'climb') climbs.push(parseClimb(value));
       else if (key === 'map') inMap = true;
       else throw new Error(`Unknown level key "${key}"`);
       continue;
@@ -128,7 +142,7 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
     });
   });
   if (entities.filter((e) => e.kind === 'player').length > 1) throw new Error('level can have only one player start');
-  return { name, facing, tileset, width, height: rows.length, floor, entities, notes, exits };
+  return { name, facing, tileset, width, height: rows.length, floor, entities, notes, exits, climbs };
 }
 
 const EXIT_LINE = /^(\d+)\s*,\s*(\d+)\s+to\s+([\w-]+\.txt)\s+(\d+)\s*,\s*(\d+)$/;
@@ -141,17 +155,45 @@ function parseExit(value: string): Exit {
   return { x, z, to, tx, tz };
 }
 
+/** Reads "11,2 N" (counted from 1). */
+function parseClimb(value: string): Climb {
+  const m = /^(\d+)\s*,\s*(\d+)\s+([NESW])$/i.exec(value.trim());
+  if (!m) throw new Error(`climb must look like "11,2 N", not "${value}"`);
+  return { x: Number(m[1]) - 1, z: Number(m[2]) - 1, dir: DIR_LETTERS.indexOf(m[3].toUpperCase()) as Dir };
+}
+
+/** Writes a climb line's value (counted from 1). */
+export const climbText = (c: Climb) => `${c.x + 1},${c.z + 1} ${DIR_LETTERS[c.dir]}`;
+
+/**
+ * The way stairs on a tile go. Stairs up climb the way their climb line says; without one,
+ * and for stairs down, away from the first open side (so you face that way as you take them).
+ */
+export function stairsWay(level: Pick<Level, 'width' | 'height' | 'floor'> & { climbs?: Climb[] }, x: number, z: number): Dir {
+  const set = level.climbs?.find((c) => c.x === x && c.z === z);
+  if (set) return set.dir;
+  for (let d = 0; d < 4; d++) if (isFloor(level, x + DX[d], z + DZ[d])) return ((d + 2) % 4) as Dir;
+  return 0;
+}
+
+/** The foot of stairs up: the tile you climb them from, and arrive on coming up from below. */
+export function stairsFoot(level: Parameters<typeof stairsWay>[0], x: number, z: number) {
+  const back = (stairsWay(level, x, z) + 2) % 4;
+  return { x: x + DX[back], z: z + DZ[back] };
+}
+
 /** Writes an exit line's value (counted from 1). */
 export const exitText = (e: Exit) => `${e.x + 1},${e.z + 1} to ${e.to} ${e.tx + 1},${e.tz + 1}`;
 
 /** Writes a level back as text, in the same form parseLevel reads. `rows` are the map lines. */
-export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = [], tileset = ''): string {
+export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = [], tileset = '', climbs: Climb[] = []): string {
   return [
     `name: ${name}`,
     `facing: ${DIR_LETTERS[facing]}`,
     ...(tileset ? [`tileset: ${tileset}`] : []),
     ...notes.map((n) => `; ${n}`),
     ...exits.map((e) => `exit: ${exitText(e)}`),
+    ...climbs.map((c) => `climb: ${climbText(c)}`),
     'map:',
     ...rows,
   ].join('\n') + '\n';

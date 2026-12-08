@@ -133,4 +133,4 @@ button.danger { border-color: var(--bad); color: var(--bad); }
   position: fixed; z-index: 5; pointer-events: none; padding: 1px 8px; border-radius: 6px;
   background: var(--w); color: #000; border: 2px solid #000; font-size: 15px; white-space: nowrap;
 }
-.coords[hidden] { display: none; }
+.coords[hidden], .row[hidden] { display: none; }

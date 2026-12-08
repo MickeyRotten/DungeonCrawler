@@ -7,8 +7,8 @@
 
 export * from '../data/data';
 export { blockDefProblems, blockTiles, distinctTurns, makeBlocks, makeThings, readBlock, rowsToTiles, thingByChar, tilesToRows, turnTiles, type BlockPiece, type Thing } from '../world/catalog';
-export { composeAtlas } from '../render/atlas';
-export { BLOCK, blockProblems, firstFloor, formatLevel, isExitKind, parseLevel, type Dir, type Exit } from '../world/level';
+export { atlasLayout, composeAtlas } from '../render/atlas';
+export { BLOCK, blockProblems, firstFloor, formatLevel, isExitKind, parseLevel, stairsFoot, stairsWay, type Climb, type Dir, type Exit } from '../world/level';
 
 if (import.meta.hot) {
   import.meta.hot.accept(['../data/data', '../world/catalog', '../world/level', '../render/atlas'], () => {});
