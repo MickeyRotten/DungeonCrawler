@@ -7,6 +7,7 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 
 - **Moving:** W/S move, A/D strafe, Q/E turn, F attack, Space block, walk into things to interact.
 - **Combat:** enemies are on guard: hitting a guarded enemy only glances off for 1, and the sword needs 0.9 s between swings. An enemy next to you winds up her blow with a bar above her head (pinned to the screen edge when she is beside or behind you). Hold Space to keep your shield up: blows lose half their damage, but you can't swing. The striped part of the bar is the window; it sits somewhere new each attack, never in the first 30 %. A fresh tap of Space in the window is a perfect block: the blow is stopped at once, and for 2 s she is open, so your next hit counts double, or tap Space again to kick her back a tile (into a wall: 1 damage and stunned for 1.5 s, open to normal hits). Mashing Space doesn't count. Stepping away inside the window dodges cleanly; stepping away at any other time gives her a free hit. Enemies notice you when they're right next to you (diagonals too, so just round a corner counts) or in a straight, open line within 5 tiles; they follow you around corners, but give up the chase after 3 s without seeing you. A defeated enemy flees at once and her blow never lands; any others within 4 tiles falter for 1.2 s before they move or start a new attack, so one stepping into her place can't be mistaken for her. Your health is morale. A helper at the bottom of the view shows what F and Space do right now. The game always shows in a 4:3 frame.
+- **Floors:** stairs down and up join the floors. Taking linked stairs puts you on the stairs leading back, on the other floor. Each floor stays as you left it: beaten enemies stay gone, opened chests stay open, the map stays drawn. Your morale comes with you. Stairs down that lead nowhere are the way out of the dungeon and win the game.
 - **Map (M):** the world pauses and shows a plan of every tile you have seen so far, plus how many treasures are still hidden. M or Esc closes it.
 
 ## What is here so far
@@ -20,7 +21,7 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 - `src/render/view.ts` – the three.js view: corridors and paper-doll sprites.
 - `src/ui/hud.ts` – morale, message log, dialogue, the map, pop-up words and end screen.
 - `src/ui/bars.ts` – the enemies' attack bars.
-- `src/levels/` – level files, drawn as text (see the top of `src/world/level.ts` for the format).
+- `src/levels/` – level files, one per floor, drawn as text (see the top of `src/world/level.ts` for the format). The game starts on the first file in name order (`01-…`), which needs a player start. Lines like `exit: 2,8 to 02-the-depths.txt 2,2` say where stairs lead (tiles counted from 1, across then down).
 - `tools/maze.mjs` – makes a new maze level to start from.
 - `public/img/` – images copied from the prototype. `reference/prototype.html` is the original prototype, kept for reference.
 - `tests/` – automatic checks, including that every part of the level can be reached.
@@ -48,9 +49,11 @@ Starts the same dev server and opens the editor (http://localhost:5173/editor.ht
 - **Open** a level from `src/levels/`, start a **New** one, or open a level file from anywhere on your computer.
 - Set the level's name, its size in 3 × 3 blocks and the way the player starts facing.
 - Pick a block and click or drag on the map to place it. R (or the Turn button) turns it; Shift+R turns it back. Right-click a placed block to turn it where it is.
-- Pick a thing and click a floor tile to place it. The player start, stairs and Varena can only be in one place, so placing one moves it. Right-click a thing to take it away.
-- Problems (a corridor running into a wall, no player start or stairs) are listed at the bottom and framed in red on the map; click one to find it.
-- **Save** writes the file into `src/levels/`. **Download** saves a copy anywhere. **Play** opens the game in a new tab with the level as it is now, saved or not.
+- Pick a thing and click a floor tile to place it. The player start and Varena can only be in one place, so placing one moves it. Right-click a thing to take it away.
+- Hover over the map to see a tile's place (across, down, counted from 1) and, on stairs, where they lead.
+- **Stairs between floors:** click stairs with the Stairs down or Stairs up tool (or place new ones) and the Stairs box opens. Pick the floor and the tile they should lead to, then **Link both ways**: stairs the other way (up for down) appear on that tile, leading back, and both floors are saved. **Unlink** takes them away again, as does removing linked stairs and saving. Linked stairs have a white dot on the map.
+- Problems (a corridor running into a wall, no player start on the first floor, stairs whose other end is missing) are listed at the bottom and framed in red on the map; click one to find it.
+- **Save** writes the file into `src/levels/`. **Download** saves a copy anywhere. **Play** opens the game in a new tab with the level as it is now, saved or not, starting on its player start (or on its stairs if it has none); the other floors are the saved ones.
 - Ctrl+Z undoes, Ctrl+Y (or Ctrl+Shift+Z) redoes, Ctrl+S saves.
 - New enemies from the Enemies page show up in the Things list at once. Play saves any unsaved Enemies, NPCs or Tiles changes first (after asking), because the game reads the saved files.
 

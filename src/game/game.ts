@@ -1,7 +1,7 @@
 // Game rules: walking, bumping, fighting, enemy AI, and which tiles the player has seen.
 // No drawing happens here; the game tells its `Feedback` listener what happened.
 
-import { DX, DZ, type Dir, type Entity, type Level, distances, isFloor } from '../world/level';
+import { DX, DZ, type Dir, type Entity, type Level, distances, isExitKind, isFloor } from '../world/level';
 import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
 
 export interface Actor {
@@ -58,8 +58,23 @@ export type Guard = 'hit' | 'guard' | 'perfect';
 
 export type Mode = 'walk' | 'map';
 
+/** A floor as the player left it: who is still there and what has been seen. */
+interface FloorMemory {
+  entities: Entity[];
+  actors: Map<number, Actor>;
+  seen: boolean[];
+}
+
+/** Every floor of the dungeon, by level file name, and the one the game starts on. */
+export interface Dungeon {
+  floors: Record<string, Level>;
+  start: string;
+}
+
 export interface GameState {
   level: Level;
+  /** The level file of the floor the player is on (empty for a single test level). */
+  floor: string;
   /** Everything on the map right now, the player and the stairs included. */
   entities: Entity[];
   /** One flag per tile: true once the player has seen it. The map (M) shows only these. */
@@ -106,6 +121,8 @@ export interface Feedback {
   vanished?(): void;
   modeChanged?(mode: Mode): void;
   ended?(win: boolean): void;
+  /** The player took the stairs to another floor: everything on screen needs rebuilding. */
+  floorChanged?(): void;
   hudChanged?(): void;
 }
 
@@ -116,25 +133,48 @@ export class Game {
   s!: GameState;
   private fb: Feedback = {};
 
-  constructor(
-    private level: Level,
-    feedback: Feedback = {},
-  ) {
+  private level: Level;
+  private dungeon: Dungeon;
+  /** Floors the player has left, as they were left. */
+  private memory = new Map<string, FloorMemory>();
+
+  /** A game on one level, or (with `dungeon`) on many floors joined by stairs. */
+  constructor(level: Level, feedback: Feedback = {}, dungeon?: Dungeon) {
+    this.dungeon = dungeon ?? { floors: { '': level }, start: '' };
+    this.level = this.dungeon.floors[this.dungeon.start];
     this.reset();
     // Listen only once set up, so no feedback fires from inside the constructor.
     this.fb = feedback;
   }
 
-  reset() {
-    const entities = this.level.entities.map((e) => ({ ...e }));
+  /** A floor as it is before anyone has been there. */
+  private fresh(level: Level): FloorMemory {
+    const entities = level.entities.filter((e) => e.kind !== 'player').map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
       if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1, alert: 0 });
     }
+    return { entities, actors, seen: level.floor.map(() => false) };
+  }
+
+  /** A player entity, with an id no one else on the floor has. */
+  private playerAt(entities: Entity[], x: number, z: number): Entity {
+    return { id: Math.max(-1, ...entities.map((e) => e.id)) + 1, kind: 'player', x, z };
+  }
+
+  reset() {
+    this.memory.clear();
+    this.level = this.dungeon.floors[this.dungeon.start];
+    const { entities, actors, seen } = this.fresh(this.level);
+    // Start on the player start; a floor without one (tried from the editor) starts on its stairs.
+    const start = this.level.entities.find((e) => e.kind === 'player') ?? this.level.entities.find((e) => isExitKind(e.kind));
+    if (!start) throw new Error('the level needs a player start');
+    entities.unshift(this.playerAt(entities, start.x, start.z));
     this.s = {
       level: this.level,
+      floor: this.dungeon.start,
       entities,
-      seen: this.level.floor.map(() => false),
+      seen,
       facing: this.level.facing,
       yaw: -this.level.facing * (Math.PI / 2),
       morale: PLAYER.morale,
@@ -172,7 +212,7 @@ export class Game {
   // ---------- walking ----------
 
   private entityAt(x: number, z: number): Entity | undefined {
-    return this.s.entities.find((e) => e.x === x && e.z === z && e.kind !== 'player' && e.kind !== 'stairs');
+    return this.s.entities.find((e) => e.x === x && e.z === z && e.kind !== 'player' && !isExitKind(e.kind));
   }
 
   /**
@@ -199,8 +239,57 @@ export class Game {
     }
   }
 
-  private stairs(): Entity {
-    return this.s.entities.find((e) => e.kind === 'stairs')!;
+  /** The stairs on a tile, if any. */
+  private exitAt(x: number, z: number): Entity | undefined {
+    return this.s.entities.find((e) => e.x === x && e.z === z && isExitKind(e.kind));
+  }
+
+  /**
+   * The player stepped onto stairs. Linked stairs take her to the other floor, which is just
+   * as she left it if she has been there before. Stairs down that lead nowhere are the way
+   * out: the game is won. Stairs up that lead nowhere don't go anywhere yet.
+   */
+  private takeStairs(st: Entity) {
+    const link = this.level.exits.find((x) => x.x === st.x && x.z === st.z);
+    const to = link && this.dungeon.floors[link.to];
+    if (!link || !to) {
+      if (st.kind === 'stairs') this.finish(true);
+      else this.say(TEXT.noWayUp);
+      return;
+    }
+    // Leave this floor as it is, and step onto the next.
+    const p = this.player;
+    this.memory.set(this.s.floor, {
+      entities: this.s.entities.filter((e) => e !== p),
+      actors: this.s.actors,
+      seen: this.s.seen,
+    });
+    const next = this.memory.get(link.to) ?? this.fresh(to);
+    this.memory.delete(link.to);
+    const me = this.playerAt(next.entities, link.tx, link.tz);
+    this.level = to;
+    Object.assign(this.s, {
+      level: to,
+      floor: link.to,
+      entities: [me, ...next.entities],
+      actors: next.actors,
+      seen: next.seen,
+      guard: false,
+      counter: 0,
+      counterTarget: null,
+    });
+    // Face along the corridor if the stairs face a wall.
+    if (!isFloor(to, me.x + DX[this.s.facing], me.z + DZ[this.s.facing])) {
+      const open = ([0, 1, 2, 3] as Dir[]).find((d) => isFloor(to, me.x + DX[d], me.z + DZ[d]));
+      if (open !== undefined) {
+        this.s.facing = open;
+        this.s.yaw = -open * (Math.PI / 2);
+      }
+    }
+    this.reveal();
+    this.say(st.kind === 'stairs' ? TEXT.down(to.name) : TEXT.up(to.name));
+    this.fb.floorChanged?.();
+    this.fb.hudChanged?.();
   }
 
   turn(right: boolean) {
@@ -257,8 +346,8 @@ export class Game {
     }
     this.fb.moved?.();
     this.fb.hudChanged?.();
-    const st = this.stairs();
-    if (p.x === st.x && p.z === st.z) this.finish(true);
+    const st = this.exitAt(p.x, p.z);
+    if (st) this.takeStairs(st);
   }
 
   private bump(e: Entity) {
@@ -400,10 +489,9 @@ export class Game {
     a.charge = null;
     const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
     this.fb.bumped?.(d, 0.2);
-    const st = this.stairs();
     const wall = !isFloor(this.level, tx, tz);
     const thing = wall ? undefined : this.entityAt(tx, tz);
-    if (!wall && !thing && !(tx === st.x && tz === st.z)) {
+    if (!wall && !thing && !this.exitAt(tx, tz)) {
       e.x = tx;
       e.z = tz;
       a.cd = def.moveEvery;
@@ -482,7 +570,6 @@ export class Game {
     this.s.counter = Math.max(0, this.s.counter - dt);
     if (this.paused) return;
     const p = this.player;
-    const st = this.stairs();
     let changed = false;
     let toPlayer: Int32Array | undefined;
     for (const e of this.s.entities) {
@@ -536,7 +623,7 @@ export class Game {
             !isFloor(this.level, nx, nz) ||
             this.entityAt(nx, nz) ||
             (nx === p.x && nz === p.z) ||
-            (nx === st.x && nz === st.z);
+            !!this.exitAt(nx, nz);
           if (!blocked) {
             e.x = nx;
             e.z = nz;

@@ -55,8 +55,8 @@ export const ENEMY_DATA: Record<string, EnemyDef> = enemies;
 export const NPC_DATA: Record<string, NpcDef> = npcs;
 export const TILE_ART: TileArt = tiles;
 
-/** Letters that mean something else on a map: wall, floor, player start, stairs, chest. */
-export const RESERVED_CHARS = ['#', '.', '@', '>', 'C'];
+/** Letters that mean something else on a map: wall, floor, player start, stairs down and up, chest. */
+export const RESERVED_CHARS = ['#', '.', '@', '>', '<', 'C'];
 
 /** The range each enemy number must be in, and whether it must be whole. */
 export const ENEMY_LIMITS = {

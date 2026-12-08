@@ -5,7 +5,7 @@
 // src/world/catalog.ts, enemies and people from the editor's working copy (store.ts), so a
 // new enemy made on the Enemies page is in the palette at once.
 
-import { BLOCK, BLOCKS, blockProblems, blockTiles, distinctTurns, formatLevel, parseLevel, readBlock, thingByChar, type BlockPiece, type Dir, type Thing } from './game-data';
+import { BLOCK, BLOCKS, blockProblems, blockTiles, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, thingByChar, type BlockPiece, type Dir, type Exit, type Thing } from './game-data';
 import { PLAYTEST_KEY } from './playtest';
 import { onChange, say, spriteOf, things, unsavedData, saveAllData } from './store';
 
@@ -17,6 +17,8 @@ interface Doc {
   notes: string[];
   /** Map letters, row by row. */
   rows: string[][];
+  /** Where linked stairs lead (tiles counted from 0). */
+  exits: Exit[];
 }
 
 let doc: Doc = blank(8, 6);
@@ -33,6 +35,7 @@ function blank(bw: number, bh: number): Doc {
     facing: 2,
     notes: ['Made in the level editor.'],
     rows: Array.from({ length: bh * BLOCK }, () => Array(bw * BLOCK).fill('#')),
+    exits: [],
   };
 }
 
@@ -45,10 +48,16 @@ function fromText(text: string): Doc {
     Array.from({ length: w }, (_, x) => (x < lvl.width && z < lvl.height && lvl.floor[z * lvl.width + x] ? '.' : '#')),
   );
   for (const e of lvl.entities) rows[e.z][e.x] = things().find((t) => t.kind === e.kind)!.char;
-  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows };
+  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits };
 }
 
-const toText = () => formatLevel(doc.name, doc.facing, doc.rows.map((r) => r.join('')), doc.notes);
+/** A level as file text. Links from tiles that no longer have stairs are dropped. */
+const docText = (d: Doc) =>
+  formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])));
+const toText = () => docText(doc);
+const STAIRS_DOWN = '>';
+const STAIRS_UP = '<';
+const isStairs = (ch: string | undefined) => ch === STAIRS_DOWN || ch === STAIRS_UP;
 
 // ---- Undo -------------------------------------------------------------------------------
 
@@ -213,10 +222,13 @@ function drawThing(c: CanvasRenderingContext2D, thing: Thing, x: number, y: numb
     c.restore();
     return;
   }
-  if (thing.kind === 'stairs') {
-    // Three steps going down.
+  if (isExitKind(thing.kind)) {
+    // Three steps: getting shorter going down, longer going up.
     c.fillStyle = '#000';
-    for (let i = 0; i < 3; i++) c.fillRect(x + size * (0.18 + i * 0.2), y + size * (0.22 + i * 0.2), size * (0.64 - i * 0.2), size * 0.13);
+    for (let i = 0; i < 3; i++) {
+      const n = thing.kind === 'stairs' ? i : 2 - i;
+      c.fillRect(x + size * (0.18 + n * 0.2), y + size * (0.22 + i * 0.2), size * (0.64 - n * 0.2), size * 0.13);
+    }
     return;
   }
   c.fillStyle = '#000';
@@ -251,6 +263,27 @@ function draw() {
   for (let x = 0; x <= w; x += BLOCK) { ctx.moveTo(x * ts + 0.5, 0); ctx.lineTo(x * ts + 0.5, h * ts); }
   for (let z = 0; z <= h; z += BLOCK) { ctx.moveTo(0, z * ts + 0.5); ctx.lineTo(w * ts, z * ts + 0.5); }
   ctx.stroke();
+
+  // Linked stairs get a small white dot; the picked stairs a frame.
+  for (const e of doc.exits) {
+    if (!isStairs(doc.rows[e.z]?.[e.x])) continue;
+    ctx.beginPath();
+    ctx.arc((e.x + 0.82) * ts, (e.z + 0.2) * ts, Math.max(3, ts * 0.14), 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#000';
+    ctx.stroke();
+  }
+  if (picked) {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000';
+    ctx.strokeRect(picked.x * ts + 1.5, picked.z * ts + 1.5, ts - 3, ts - 3);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(picked.x * ts - 2, picked.z * ts - 2, ts + 4, ts + 4);
+    ctx.setLineDash([]);
+  }
 
   // Blocks with a problem get a red frame.
   ctx.strokeStyle = '#ff5b5b';
@@ -298,13 +331,19 @@ function check() {
   const counts = new Map<string, number>();
   for (const c of doc.rows.flat()) counts.set(c, (counts.get(c) ?? 0) + 1);
   const missing: string[] = [];
-  for (const t of things()) {
-    if ((t.kind === 'player' || t.kind === 'stairs') && !counts.get(t.char)) missing.push(`The level needs ${t.label.toLowerCase()}.`);
-  }
+  const stairs = (counts.get(STAIRS_DOWN) ?? 0) + (counts.get(STAIRS_UP) ?? 0);
+  const start = counts.get('@') ?? 0;
+  if (isFirstFloor() && !start) missing.push('This is the first floor (first in name order): it needs a player start, where the game begins.');
+  if (!start && !stairs) missing.push('The level needs stairs, or a player start.');
   problems = { blocks: blockProblems(level), missing };
   const list = $('problems');
   list.replaceChildren();
   for (const text of missing) list.append(Object.assign(document.createElement('li'), { textContent: text }));
+  for (const l of linkProblems()) {
+    const li = Object.assign(document.createElement('li'), { textContent: l.text });
+    li.onclick = () => pick(l.x, l.z);
+    list.append(li);
+  }
   for (const p of problems.blocks) {
     const li = Object.assign(document.createElement('li'), { textContent: p.text.replace(/^./, (c) => c.toUpperCase()) });
     li.onclick = () => {
@@ -316,8 +355,11 @@ function check() {
     list.append(li);
   }
   if (!list.children.length) list.append(Object.assign(document.createElement('li'), { className: 'ok', textContent: 'No problems: the level is ready to play.' }));
-  $<HTMLButtonElement>('play').disabled = missing.length > 0;
-  $<HTMLButtonElement>('play').title = missing.length ? missing.join(' ') : 'Try this level in the game (opens a new tab)';
+  // The game can start on a floor with a player start, or (when tried from here) on its stairs.
+  const cant = !start && !stairs;
+  $<HTMLButtonElement>('play').disabled = cant;
+  $<HTMLButtonElement>('play').title = cant ? 'Place a player start or stairs first.' : 'Try this level in the game (opens a new tab)';
+  stairsPanel();
 }
 
 // ---- Panels -----------------------------------------------------------------------------
@@ -438,6 +480,11 @@ function paint(at: { x: number; z: number }) {
     changedThisStroke = true;
     placeBlock(bx, bz, tool.piece, turns);
   } else {
+    // Clicking stairs with a stairs tool picks them, to set where they lead.
+    if (isExitKind(tool.thing.kind) && isStairs(doc.rows[at.z][at.x]) && !changedThisStroke) {
+      pick(at.x, at.z);
+      return;
+    }
     if (doc.rows[at.z][at.x] === tool.thing.char) return;
     if (isWall(doc.rows[at.z][at.x])) {
       say(`${tool.thing.label} needs a floor tile.`);
@@ -446,6 +493,7 @@ function paint(at: { x: number; z: number }) {
     if (!changedThisStroke) remember();
     changedThisStroke = true;
     placeThing(at.x, at.z, tool.thing);
+    if (isExitKind(tool.thing.kind)) picked = { x: at.x, z: at.z };
   }
   check();
   draw();
@@ -470,7 +518,7 @@ canvas.addEventListener('pointerdown', (ev) => {
 canvas.addEventListener('pointermove', (ev) => {
   const at = cellAt(ev);
   hover = at;
-  if (at) $('status').textContent = `Tile ${at.x + 1} across, ${at.z + 1} down · block ${Math.floor(at.x / BLOCK) + 1}, ${Math.floor(at.z / BLOCK) + 1}`;
+  showCoords(ev, at);
   // Only things you can have many of are painted by dragging.
   if (painting && at && (tool.kind === 'block' || !tool.thing.once)) paint(at);
   draw();
@@ -478,8 +526,27 @@ canvas.addEventListener('pointermove', (ev) => {
 canvas.addEventListener('pointerup', () => (painting = false));
 canvas.addEventListener('pointerleave', () => {
   hover = null;
+  showCoords(null, null);
   draw();
 });
+
+/** The label by the mouse: the tile's place (counted from 1, across then down), and where stairs lead. */
+function showCoords(ev: PointerEvent | null, at: { x: number; z: number } | null) {
+  const box = $('coords');
+  if (!ev || !at) {
+    box.hidden = true;
+    return;
+  }
+  let text = `${at.x + 1}, ${at.z + 1}`;
+  if (isStairs(doc.rows[at.z][at.x])) {
+    const link = doc.exits.find((e) => e.x === at.x && e.z === at.z);
+    text += link ? ` → ${link.to} ${link.tx + 1}, ${link.tz + 1}` : doc.rows[at.z][at.x] === STAIRS_DOWN ? ' → out (ends the game)' : ' → nowhere';
+  }
+  box.textContent = text;
+  box.hidden = false;
+  box.style.left = `${ev.clientX + 16}px`;
+  box.style.top = `${ev.clientY + 18}px`;
+}
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 // ---- Keys -------------------------------------------------------------------------------
@@ -553,6 +620,7 @@ function load(text: string, name: string) {
     const next = fromText(text);
     if (dirty && !confirm('Throw away your unsaved changes?')) return false;
     doc = next;
+    picked = null;
     file = cleanFileName(name);
     undoStack.length = redoStack.length = 0;
     dirty = false;
@@ -573,6 +641,7 @@ $<HTMLSelectElement>('open').addEventListener('change', (ev) => {
 $('new').onclick = () => {
   if (dirty && !confirm('Throw away your unsaved changes?')) return;
   doc = blank(8, 6);
+  picked = null;
   file = nextFreeName();
   undoStack.length = redoStack.length = 0;
   dirty = false;
@@ -602,15 +671,197 @@ async function save() {
   const opened = $<HTMLSelectElement>('open').value;
   if (exists && opened !== file && !confirm(`${file} already exists. Save over it?`)) return;
   try {
-    const res = await fetch(`/__editor/levels?file=${encodeURIComponent(file)}`, { method: 'POST', body: toText() });
-    if (!res.ok) throw new Error(await res.text());
+    // Links this floor had when last saved and has no more: the stairs at the other end go too.
+    const before = saved.find((f) => f.file === file);
+    const was = before ? safeParse(before.text)?.exits ?? [] : [];
+    const now = parseLevel(toText(), things()).exits;
+    const gone = was.filter((e) => !now.some((n) => n.x === e.x && n.z === e.z && n.to === e.to && n.tx === e.tx && n.tz === e.tz));
+    await writeLevel(file, toText());
     dirty = false;
+    const cleaned: string[] = [];
+    for (const e of gone) if (await dropPartner(e)) cleaned.push(`${e.to} (${e.tx + 1}, ${e.tz + 1})`);
     await loadList(file);
-    say(`Saved to src/levels/${file}.`);
+    say(cleaned.length ? `Saved to src/levels/${file}, and took away the stairs they led to on ${cleaned.join(', ')}.` : `Saved to src/levels/${file}.`);
+    return true;
   } catch (e) {
     say(`Couldn't save into the project (${e instanceof Error ? e.message : e}). Use Download instead.`);
+    return false;
   }
 }
+
+async function writeLevel(name: string, text: string) {
+  const res = await fetch(`/__editor/levels?file=${encodeURIComponent(name)}`, { method: 'POST', body: text });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  const f = saved.find((s) => s.file === name);
+  if (f) f.text = text;
+}
+
+function safeParse(text: string) {
+  try {
+    return parseLevel(text, things());
+  } catch {
+    return null;
+  }
+}
+
+/** Another saved floor, ready to change (null if it can't be read). */
+function otherFloor(name: string): Doc | null {
+  const f = saved.find((s) => s.file === name);
+  if (!f) return null;
+  try {
+    return fromText(f.text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Takes away the far end of a link: the stairs on the other floor that lead back to these.
+ * Returns true if it changed that floor.
+ */
+async function dropPartner(link: Exit): Promise<boolean> {
+  if (link.to === file) {
+    const back = doc.exits.findIndex((e) => e.x === link.tx && e.z === link.tz && e.to === file && e.tx === link.x && e.tz === link.z);
+    if (back < 0) return false;
+    doc.exits.splice(back, 1);
+    if (isStairs(doc.rows[link.tz]?.[link.tx])) doc.rows[link.tz][link.tx] = '.';
+    await writeLevel(file, toText());
+    return true;
+  }
+  const other = otherFloor(link.to);
+  if (!other) return false;
+  const back = other.exits.findIndex((e) => e.x === link.tx && e.z === link.tz && e.to === file && e.tx === link.x && e.tz === link.z);
+  if (back < 0) return false;
+  other.exits.splice(back, 1);
+  if (isStairs(other.rows[link.tz]?.[link.tx])) other.rows[link.tz][link.tx] = '.';
+  await writeLevel(link.to, docText(other));
+  return true;
+}
+
+// ---- Stairs between floors --------------------------------------------------------------
+
+/** The stairs picked on the map, to set where they lead. */
+let picked: { x: number; z: number } | null = null;
+
+function pick(x: number, z: number) {
+  picked = { x, z };
+  stairsPanel();
+  draw();
+}
+
+/** Is the open level the one the game starts on? */
+function isFirstFloor() {
+  return firstFloor([...new Set([...saved.map((f) => f.file), file])]) === file;
+}
+
+/** Links of this level that don't work, in plain words. */
+function linkProblems(): { x: number; z: number; text: string }[] {
+  const out: { x: number; z: number; text: string }[] = [];
+  for (const e of doc.exits) {
+    if (!isStairs(doc.rows[e.z]?.[e.x])) continue;
+    const here = `The stairs at ${e.x + 1}, ${e.z + 1} lead to ${e.to} at ${e.tx + 1}, ${e.tz + 1}`;
+    const other = e.to === file ? doc : otherFloor(e.to);
+    if (!other) {
+      out.push({ x: e.x, z: e.z, text: `${here}, but there is no such floor.` });
+      continue;
+    }
+    if (!isStairs(other.rows[e.tz]?.[e.tx])) {
+      out.push({ x: e.x, z: e.z, text: `${here}, but there are no stairs there.` });
+      continue;
+    }
+    if (!other.exits.some((b) => b.x === e.tx && b.z === e.tz && b.to === file && b.tx === e.x && b.tz === e.z)) {
+      out.push({ x: e.x, z: e.z, text: `${here}, but those stairs don't lead back here. Link them again.` });
+    }
+  }
+  return out;
+}
+
+/** The Stairs box in the sidebar: where the picked stairs lead, and the link buttons. */
+function stairsPanel() {
+  const panel = $('stairs-panel');
+  if (picked && !isStairs(doc.rows[picked.z]?.[picked.x])) picked = null;
+  panel.hidden = !picked;
+  if (!picked) return;
+  const { x, z } = picked;
+  const down = doc.rows[z][x] === STAIRS_DOWN;
+  const link = doc.exits.find((e) => e.x === x && e.z === z);
+  $('stairs-where').textContent = `Stairs ${down ? 'down' : 'up'} at ${x + 1}, ${z + 1}`;
+  $('stairs-now').textContent = link
+    ? `They lead to ${link.to} at ${link.tx + 1}, ${link.tz + 1}.`
+    : down
+      ? 'They lead out of the dungeon: taking them wins the game.'
+      : 'They lead nowhere: the way up is blocked.';
+  const floors = $<HTMLSelectElement>('stairs-to');
+  const keep = floors.value;
+  floors.replaceChildren(...saved.filter((f) => f.file !== file).map((f) => new Option(f.file, f.file)));
+  floors.value = link?.to ?? (saved.some((f) => f.file === keep) ? keep : floors.options[0]?.value ?? '');
+  if (link) {
+    $<HTMLInputElement>('stairs-x').value = String(link.tx + 1);
+    $<HTMLInputElement>('stairs-y').value = String(link.tz + 1);
+  }
+  const none = floors.options.length === 0;
+  $('stairs-none').hidden = !none;
+  $<HTMLButtonElement>('stairs-link').disabled = none;
+  $<HTMLButtonElement>('stairs-unlink').disabled = !link;
+}
+
+/**
+ * Links the picked stairs both ways: they lead to the tile on the other floor, and stairs
+ * (the other way: up for down) are put there, leading back. Both floors are saved.
+ */
+async function linkStairs() {
+  if (!picked) return;
+  const { x, z } = picked;
+  const to = $<HTMLSelectElement>('stairs-to').value;
+  const tx = Number($<HTMLInputElement>('stairs-x').value) - 1;
+  const tz = Number($<HTMLInputElement>('stairs-y').value) - 1;
+  const other = otherFloor(to);
+  if (!other) return say(`Couldn't read ${to}.`);
+  const ch = other.rows[tz]?.[tx];
+  if (ch === undefined || !Number.isInteger(tx) || !Number.isInteger(tz)) {
+    return say(`${to} is ${other.rows[0].length} tiles across and ${other.rows.length} down: ${tx + 1}, ${tz + 1} isn't on it.`);
+  }
+  if (ch === '#') return say(`${tx + 1}, ${tz + 1} on ${to} is a wall. Pick a floor tile.`);
+  const thing = thingByChar(ch, things());
+  if (thing && !isStairs(ch)) return say(`There's a ${thing.label.toLowerCase()} on ${tx + 1}, ${tz + 1} on ${to}. Pick an empty tile.`);
+  const theirs = other.exits.find((e) => e.x === tx && e.z === tz);
+  if (theirs && !(theirs.to === file && theirs.tx === x && theirs.tz === z)) {
+    return say(`The stairs at ${tx + 1}, ${tz + 1} on ${to} already lead to ${theirs.to}. Unlink them there first.`);
+  }
+  // This end.
+  const old = doc.exits.find((e) => e.x === x && e.z === z);
+  remember();
+  doc.exits = doc.exits.filter((e) => !(e.x === x && e.z === z));
+  doc.exits.push({ x, z, to, tx, tz });
+  if (!(await save())) return;
+  if (old && !(old.to === to && old.tx === tx && old.tz === tz)) await dropPartner(old);
+  // The other end: stairs the other way, leading back.
+  other.rows[tz][tx] = doc.rows[z][x] === STAIRS_DOWN ? STAIRS_UP : STAIRS_DOWN;
+  other.exits = other.exits.filter((e) => !(e.x === tx && e.z === tz));
+  other.exits.push({ x: tx, z: tz, to: file, tx: x, tz: z });
+  try {
+    await writeLevel(to, docText(other));
+  } catch (e) {
+    return say(`Couldn't save ${to}: ${e instanceof Error ? e.message : e}`);
+  }
+  await loadList(file);
+  refresh();
+  say(`Linked: these stairs lead to ${to} at ${tx + 1}, ${tz + 1}, and stairs ${other.rows[tz][tx] === STAIRS_UP ? 'up' : 'down'} there lead back. Both floors are saved.`);
+}
+
+/** Unlinks the picked stairs, and takes away the stairs at the other end. Saves both floors. */
+async function unlinkStairs() {
+  if (!picked) return;
+  const link = doc.exits.find((e) => e.x === picked!.x && e.z === picked!.z);
+  if (!link) return;
+  remember();
+  doc.exits = doc.exits.filter((e) => e !== link);
+  if (!(await save())) return;
+  refresh();
+}
+
+$('stairs-link').onclick = () => void linkStairs();
+$('stairs-unlink').onclick = () => void unlinkStairs();
 
 $('save').onclick = () => void save();
 $('download').onclick = () => {
@@ -627,7 +878,7 @@ $('play').onclick = async () => {
     if (!confirm(`The game uses the saved ${unsaved.join(' and ')}. Save your changes there first?`)) return;
     if (!(await saveAllData())) return;
   }
-  localStorage.setItem(PLAYTEST_KEY, toText());
+  localStorage.setItem(PLAYTEST_KEY, JSON.stringify({ file, text: toText() }));
   window.open('./?play=editor', 'monochrome-playtest');
 };
 

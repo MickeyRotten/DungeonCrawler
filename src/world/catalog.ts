@@ -19,7 +19,8 @@ export interface Thing {
 /** The things every level can have that aren't enemies or people. */
 const FIXED: Thing[] = [
   { kind: 'player', char: '@', label: 'Player start', once: true },
-  { kind: 'stairs', char: '>', label: 'Stairs down', once: true },
+  { kind: 'stairs', char: '>', label: 'Stairs down', once: false },
+  { kind: 'upstairs', char: '<', label: 'Stairs up', once: false },
   { kind: 'chest', char: 'C', label: 'Chest', once: false },
 ];
 

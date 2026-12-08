@@ -36,7 +36,7 @@ export function renderHud(s: GameState) {
 
 /**
  * The map: a black-and-white plan of every tile the player has seen. Unseen tiles stay
- * black. Only the player, the stairs and Varena get symbols; enemies and treasure don't.
+ * black. Only the player, stairs (up and down) and Varena get symbols; enemies and treasure don't.
  */
 function drawMap(s: GameState) {
   const canvas = $<HTMLCanvasElement>('mapc');
@@ -66,11 +66,16 @@ function drawMap(s: GameState) {
     if (!seenAt(e.x, e.z)) continue;
     const cx = ox + e.x * c + c / 2;
     const cz = oz + e.z * c + c / 2;
-    if (e.kind === 'stairs') {
+    if (e.kind === 'stairs' || e.kind === 'upstairs') {
+      // Stairs down: black with steps shrinking away. Stairs up: steps growing.
+      const up = e.kind === 'upstairs';
       g.fillStyle = '#000';
       g.fillRect(cx - c * 0.38, cz - c * 0.38, c * 0.76, c * 0.76);
       g.fillStyle = '#fff';
-      for (let k = 0; k < 3; k++) g.fillRect(cx - c * 0.3 + k * c * 0.1, cz - c * 0.26 + k * c * 0.2, c * (0.6 - k * 0.2), c * 0.1);
+      for (let k = 0; k < 3; k++) {
+        const n = up ? 2 - k : k;
+        g.fillRect(cx - c * 0.3 + n * c * 0.1, cz - c * 0.26 + k * c * 0.2, c * (0.6 - n * 0.2), c * 0.1);
+      }
     } else if (e.kind === 'varena') {
       g.fillStyle = '#000';
       g.beginPath();

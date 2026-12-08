@@ -53,14 +53,31 @@
           <h2>Things</h2>
           <div class="palette" id="things"></div>
         </section>
+        <section id="stairs-panel" class="stairs" hidden>
+          <h2 id="stairs-where">Stairs</h2>
+          <p id="stairs-now" class="sm"></p>
+          <label class="row">Lead to <select id="stairs-to" aria-label="Floor the stairs lead to"></select></label>
+          <div class="row">At
+            <input id="stairs-x" type="number" min="1" value="2" aria-label="Tiles across" /> ,
+            <input id="stairs-y" type="number" min="1" value="2" aria-label="Tiles down" />
+            <span class="sm">across, down</span>
+          </div>
+          <p id="stairs-none" class="sm" hidden>Make and save another floor first (New, then Save), then link to it.</p>
+          <div class="row">
+            <button id="stairs-link" type="button" class="main">Link both ways</button>
+            <button id="stairs-unlink" type="button">Unlink</button>
+          </div>
+          <p class="sm">Linking puts stairs the other way (up for down) on that tile, leading back here, and saves both floors. Unlinking takes those away again. Hover over a map to see a tile's place.</p>
+        </section>
       </aside>
 
       <main class="stage" id="stage">
         <canvas id="map" aria-label="The level map"></canvas>
       </main>
+      <div id="coords" class="coords" hidden></div>
 
       <footer class="foot">
-        <div class="help">Click or drag to place · Right-click: take a thing away, or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
+        <div class="help">Click or drag to place · Click stairs with a stairs tool to set where they lead · Right-click: take a thing away, or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
         <ul id="problems" class="problems" aria-live="polite"></ul>
       </footer>
     </section>

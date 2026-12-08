@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 
 const LEVELS = resolve(import.meta.dirname, 'src/levels');
 const DATA = resolve(import.meta.dirname, 'src/data');
@@ -26,6 +26,22 @@ const SAFE_NAME = /^[\w-]+\.txt$/;
 function levelFiles(): Plugin {
   return {
     name: 'level-files',
+    // A changed level or data file would normally reload every open page, the editor too,
+    // losing its unsaved work. Instead only the game is told, and it reloads itself
+    // (see the end of src/main.ts).
+    // Runs last, after Vite has added the game's list of level files for a new file.
+    hotUpdate: {
+      order: 'post',
+      handler({ file, modules, timestamp }) {
+        if (this.environment.name !== 'client') return;
+        if (!file.startsWith(normalizePath(LEVELS) + '/') && !file.startsWith(normalizePath(DATA) + '/')) return;
+        if (!/\.(txt|json)$/.test(file)) return;
+        const invalidated = new Set<(typeof modules)[number]>();
+        for (const mod of modules) this.environment.moduleGraph.invalidateModule(mod, invalidated, timestamp, true);
+        this.environment.hot.send({ type: 'custom', event: 'content-changed' });
+        return [];
+      },
+    },
     configureServer(server) {
       server.middlewares.use('/__editor/levels', async (req, res) => {
         try {

@@ -110,3 +110,14 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .tilecard h3 { margin: 0; font-family: Bangers, Impact, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: .05em; }
 .tilecard .pview { width: 240px; height: 240px; }
 .tilecard .prow select { max-width: none; }
+
+/* The Stairs box, and the label by the mouse on the map. */
+.stairs { border: 2px solid var(--w); border-radius: 10px; padding: 10px 12px; }
+.stairs p { margin: 0 0 8px; }
+.stairs select { flex: 1; min-width: 0; }
+.stairs .sm { margin-left: 0; }
+.coords {
+  position: fixed; z-index: 5; pointer-events: none; padding: 1px 8px; border-radius: 6px;
+  background: var(--w); color: #000; border: 2px solid #000; font-size: 15px; white-space: nowrap;
+}
+.coords[hidden] { display: none; }

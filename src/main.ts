@@ -1,13 +1,12 @@
 // Entry point: wires the game rules, the 3D view, the HUD and the controls together.
 
 import { Game } from './game/game';
-import { blockErrors, parseLevel } from './world/level';
+import { blockErrors, firstFloor, parseLevel, type Level } from './world/level';
 import { View } from './render/view';
 import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
 import { blockedPrompt, flash, kick, pop, raiseShield, renderHint, renderHud, showEnd, swing } from './ui/hud';
-import firstLevel from './levels/01-first-descent.txt?raw';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
 
@@ -17,14 +16,38 @@ dlgImg.src = VARENA.img;
 dlgImg.alt = VARENA.name;
 document.querySelector('#dlg .nm')!.textContent = VARENA.name;
 
-// The level editor's Play button opens the game with ?play=editor to try its level.
-const playtest = import.meta.env.DEV && new URLSearchParams(location.search).get('play') === 'editor';
-const levelText = (playtest && localStorage.getItem(PLAYTEST_KEY)) || firstLevel;
+// Every floor: each file in src/levels, by file name. The game starts on the first one.
+const files = import.meta.glob<string>('./levels/*.txt', { query: '?raw', import: 'default', eager: true });
+const texts: Record<string, string> = Object.fromEntries(Object.entries(files).map(([path, text]) => [path.split('/').pop()!, text]));
+let startFloor = firstFloor(Object.keys(texts));
+
+// The editor's Play button opens the game with ?play=editor to try the level it has open,
+// saved or not, starting on that floor. The other floors are the saved ones.
+if (import.meta.env.DEV && new URLSearchParams(location.search).get('play') === 'editor') {
+  try {
+    const test = JSON.parse(localStorage.getItem(PLAYTEST_KEY) ?? '') as { file: string; text: string };
+    texts[test.file] = test.text;
+    startFloor = test.file;
+  } catch {
+    // Nothing to try: play the dungeon as saved.
+  }
+}
+
+const floors: Record<string, Level> = {};
+const broken: string[] = [];
+for (const [file, text] of Object.entries(texts)) {
+  try {
+    floors[file] = parseLevel(text);
+  } catch (e) {
+    // A broken floor is left out; stairs to it lead nowhere. Say so in the log.
+    broken.push(`${file}: ${e instanceof Error ? e.message : e}`);
+  }
+}
 
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
 let queued: string | null = null;
 
-const game: Game = new Game(parseLevel(levelText), {
+const game: Game = new Game(floors[startFloor], {
   moved: () => {
     const p = game.player;
     view.moveTo(p.x, p.z, game.s.yaw, 150);
@@ -71,7 +94,22 @@ const game: Game = new Game(parseLevel(levelText), {
   vanished: () => flash(true),
   ended: (win) => setTimeout(() => showEnd(win), win ? 250 : 500),
   hudChanged: () => renderHud(game.s),
-});
+  floorChanged: () => {
+    showFloor();
+    flash(true);
+  },
+}, { floors, start: startFloor });
+
+/** Builds the view for the floor the player is on. */
+function showFloor() {
+  const p = game.player;
+  queued = null;
+  view.buildWorld(game.s.level, game.s.entities);
+  view.clearSprites();
+  view.syncSprites(game.s.entities);
+  view.snap(p.x, p.z, game.s.yaw);
+  renderHud(game.s);
+}
 
 function start() {
   game.reset();
@@ -80,14 +118,9 @@ function start() {
     console.warn(`Level: ${problem}`);
     game.s.log.unshift(`Level problem: ${problem}`);
   }
-  const p = game.player;
+  for (const b of broken) game.s.log.unshift(`Level problem: ${b}`);
   showEnd(null);
-  queued = null;
-  view.buildWorld(game.s.level, game.s.entities);
-  view.clearSprites();
-  view.syncSprites(game.s.entities);
-  view.snap(p.x, p.z, game.s.yaw);
-  renderHud(game.s);
+  showFloor();
 }
 
 /** One action key, already mapped to a letter. */
@@ -186,6 +219,9 @@ function frame(ts: number) {
 
 start();
 requestAnimationFrame(frame);
+
+// Development only: when the editor saves a level or data file, start again with it.
+if (import.meta.hot) import.meta.hot.on('content-changed', () => location.reload());
 
 // Development only: lets test scripts reach the game from the browser console.
 if (import.meta.env.DEV) Object.assign(window, { game });
