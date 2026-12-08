@@ -27,13 +27,22 @@ describe('the first level', () => {
     });
   });
 
-  test('is a maze: corridors one tile wide, with dead ends', () => {
+  test('is a maze: corridors one tile wide, a few 3 x 3 rooms, and dead ends', () => {
+    /** Every tile of the w × h area at x, z is floor. */
+    const allOpen = (x: number, z: number, w: number, h: number) => {
+      for (let dz = 0; dz < h; dz++) for (let dx = 0; dx < w; dx++) if (!isFloor(level, x + dx, z + dz)) return false;
+      return true;
+    };
+    const rooms: [number, number][] = [];
+    for (let z = 0; z < level.height - 2; z++) for (let x = 0; x < level.width - 2; x++) if (allOpen(x, z, 3, 3)) rooms.push([x, z]);
+    expect(rooms.length).toBeGreaterThanOrEqual(1);
     let deadEnds = 0;
     for (let z = 0; z < level.height - 1; z++) {
       for (let x = 0; x < level.width - 1; x++) {
-        // No 2 × 2 open squares: there are no rooms, only corridors.
-        const open = [isFloor(level, x, z), isFloor(level, x + 1, z), isFloor(level, x, z + 1), isFloor(level, x + 1, z + 1)];
-        expect(open.every(Boolean)).toBe(false);
+        // Open 2 × 2 squares only inside the rooms: everywhere else it's one-tile corridors.
+        if (allOpen(x, z, 2, 2)) {
+          expect(rooms.some(([rx, rz]) => x >= rx && x + 1 <= rx + 2 && z >= rz && z + 1 <= rz + 2)).toBe(true);
+        }
         if (isFloor(level, x, z)) {
           const exits = [[0, -1], [1, 0], [0, 1], [-1, 0]].filter(([dx, dz]) => isFloor(level, x + dx, z + dz)).length;
           if (exits === 1) deadEnds++;

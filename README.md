@@ -44,4 +44,4 @@ Runs the tests, checks the types and builds the game into `dist/`.
 npm run maze -- 3
 ```
 
-Prints a new maze level (here with seed 3; any number gives a different maze). Save it in `src/levels/` and edit it by hand.
+Prints a new maze level (here with seed 3; any number gives a different maze). It is one-tile corridors with a few loops and two open 3 × 3 rooms. Optional extra numbers set the size, loops and rooms: `npm run maze -- 3 10 7 4 2` is seed, cells across, cells down, loops, rooms. Save it in `src/levels/` and edit it by hand.
