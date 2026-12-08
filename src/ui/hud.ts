@@ -143,6 +143,15 @@ export function raiseShield(good: boolean) {
   setTimeout(() => sh.classList.remove('up', 'fumble'), good ? 420 : 600);
 }
 
+/** Kick the enemy back: a boot thrusts up from the bottom of the view and drops away. */
+export function kick() {
+  const k = $('kick');
+  k.classList.remove('on');
+  void k.getBoundingClientRect();
+  k.classList.add('on');
+  setTimeout(() => k.classList.remove('on'), 260);
+}
+
 export function swing() {
   const sw = $('sword');
   sw.classList.remove('swing');

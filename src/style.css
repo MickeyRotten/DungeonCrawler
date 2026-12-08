@@ -68,6 +68,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .shield.up { transform: translate(22%, 8%) rotate(2deg); transition: transform .06s ease-out; }
 .shield.fumble { animation: fumble .5s ease-out; }
 @keyframes fumble { 0% { transform: translate(10%, 30%) rotate(-38deg); } 30% { transform: translate(4%, 50%) rotate(4deg); } 60% { transform: translateY(58%) rotate(-24deg); } 100% { transform: translateY(62%) rotate(-16deg); } }
+/* Kick (Space after a good block): a boot thrusts up from below the view and drops away. */
+.kick { position: absolute; left: 50%; bottom: 0; width: min(28vw, 230px); transform: translate(-50%, 105%); transition: transform .14s ease-in; pointer-events: none; user-select: none; }
+.kick.on { transform: translate(-50%, 30%); transition: transform .06s ease-out; }
 /* After a good block the sword glows: the next hit is a double-damage counter. */
 .sword.counter { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px #fff); }
 
@@ -97,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @keyframes pop { 0% { opacity: 1; transform: translate(-50%, -50%) scale(.6) rotate(-4deg); } 15% { transform: translate(-50%, -50%) scale(1.1) rotate(-4deg); } 30% { transform: translate(-50%, -50%) scale(1) rotate(-4deg); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1) rotate(-4deg); } }
 
 .pad .b { font-size: 16px; }
-.map-open .shield, .map-open .bars, .map-open .blockpop { display: none; }
+.map-open .shield, .map-open .kick, .map-open .bars, .map-open .blockpop { display: none; }
 @media (pointer: coarse) { .shield { width: min(26vw, 150px); } }
 
 /* "Blocked! (-2 damage)": rises from the shield and fades. */

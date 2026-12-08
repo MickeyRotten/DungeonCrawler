@@ -76,9 +76,9 @@ export const PLAYER = {
   attackCooldown: 0.9,
   /** Share of an attack's damage the shield stops on a good block. */
   shield: 0.6,
-  /** Seconds after a good block in which an attack deals double damage, or Space shield-bashes. */
+  /** Seconds after a good block in which an attack deals double damage, or Space kicks her back. */
   counterTime: 2,
-  /** A shield bash that slams an enemy into a wall (or anything else) deals this and stuns her. */
+  /** A kick that slams an enemy into a wall (or anything else) deals this and stuns her. */
   bashDamage: 1,
   stunTime: 1.5,
   /** Seconds the shield is stuck after a block outside any window, so mashing Space does not work. */
@@ -103,7 +103,7 @@ export const VARENA_LINES = [
   "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
   "Swing at them while they're on guard and you'll barely scratch them. When one winds up a swing, a bar fills over her head. See the striped end? That is your moment.",
-  "Press Space right then and your shield takes most of it, and she's wide open. Hit back quick with F for double, or Space again to shove her into a wall.",
+  "Press Space right then and your shield takes most of it, and she's wide open. Hit back quick with F for double, or Space again to kick her back into a wall.",
   'Or step away in that same moment and she swings at nothing. Step away too early and she whacks you in the back.',
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
@@ -128,9 +128,9 @@ export const TEXT = {
   dodged: (name: string) => `You slip away just in time. The ${name.toLowerCase()} swings at empty air.`,
   opportunity: (name: string, n: number) =>
     `You turn away too soon and the ${name.toLowerCase()} catches you in the back for ${n}.`,
-  bashPush: (name: string) => `Shield bash! The ${name.toLowerCase()} stumbles back a step.`,
+  bashPush: (name: string) => `You kick the ${name.toLowerCase()} back a step.`,
   bashSlam: (name: string, what: string, n: number) =>
-    `Shield bash! You slam the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
+    `You kick the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
   varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',

@@ -12,7 +12,7 @@ export interface Actor {
   charge: number | null;
   /** The player blocked this attack in its window; it lands softened. */
   blocked: boolean;
-  /** Seconds left stunned after a shield bash into a wall: she can't move or attack. */
+  /** Seconds left stunned after a kick into a wall: she can't move or attack. */
   stun: number;
 }
 
@@ -45,7 +45,7 @@ export interface GameState {
   blockLock: number;
   /** Seconds left in which an attack counts double, or Space bashes, after a good block. */
   counter: number;
-  /** The enemy whose blow was blocked: the one a shield bash hits. */
+  /** The enemy whose blow was blocked: the one a kick hits. */
   counterTarget: number | null;
   actors: Map<number, Actor>;
   log: string[];
@@ -68,7 +68,7 @@ export interface Feedback {
   /** Space was pressed: good says whether it caught an attack window. */
   blockRaised?(good: boolean): void;
   dodged?(): void;
-  /** A shield bash pushed an enemy back, or slammed her into something and stunned her. */
+  /** A kick pushed an enemy back, or slammed her into something and stunned her. */
   bashed?(id: number, slammed: boolean, damage: number): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
@@ -310,7 +310,7 @@ export class Game {
 
   /**
    * Space. Inside an attack's block window it blocks. Right after a good block (the same
-   * 2 s as the counter) it shield-bashes the enemy who was blocked. Otherwise the shield
+   * 2 s as the counter) it kicks back the enemy who was blocked. Otherwise the shield
    * comes up too early and sticks for a moment.
    */
   block() {

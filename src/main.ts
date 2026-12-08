@@ -6,7 +6,7 @@ import { View } from './render/view';
 import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
-import { blockedPrompt, flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
+import { blockedPrompt, flash, kick, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
 import levelText from './levels/01-first-descent.txt?raw';
 
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
@@ -31,9 +31,9 @@ const game: Game = new Game(parseLevel(levelText), {
   blockRaised: (good) => raiseShield(good),
   dodged: () => pop('Dodge!'),
   bashed: (id, slammed, damage) => {
-    raiseShield(true);
+    kick();
     if (damage > 0) damageNumber(view, id, damage, 'clean');
-    pop(slammed ? 'Stunned!' : 'Bash!');
+    pop(slammed ? 'Stunned!' : 'Kick!');
     if (slammed) view.strike(id);
   },
   enemyAttacked: (id, dx, dz, blocked, saved) => {
