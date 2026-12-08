@@ -73,8 +73,8 @@ export interface Feedback {
   swung?(): void;
   /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
   enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing', damage: number): void;
-  /** A blow landed: in full, on a held shield, or on a perfect block. saved is how much the shield stopped. */
-  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, saved: number): void;
+  /** A blow landed: in full, on a held shield, or on a perfect block. taken is the damage that got through. */
+  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, taken: number): void;
   /** Space was pressed in an attack's window: a perfect block. */
   perfectBlock?(): void;
   dodged?(): void;
@@ -224,7 +224,7 @@ export class Game {
         this.fb.dodged?.();
       } else {
         this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', 0);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', def.damage);
         this.say(TEXT.opportunity(def.name, def.damage));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
@@ -406,7 +406,7 @@ export class Game {
       this.s.counter = PLAYER.counterTime;
       this.s.counterTarget = e.id;
     }
-    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, def.damage - dmg);
+    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, dmg);
     this.say(
       how === 'perfect' ? TEXT.perfect(def.name, dmg) : how === 'guard' ? TEXT.guarded(def.name, dmg) : TEXT.enemyHit(def.name, dmg),
     );

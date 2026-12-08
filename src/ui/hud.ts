@@ -129,10 +129,10 @@ function show(el: HTMLElement, text: string, ms: number) {
   timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
 }
 
-/** "Block! (-1 damage)" or "Perfect Block! (-3 damage)" rising from the shield: how much it stopped. */
-export function blockedPrompt(perfect: boolean, saved: number) {
+/** "Block! (2 damage)" or "Perfect Block! (0 damage)" rising from the shield: how much got through. */
+export function blockedPrompt(perfect: boolean, taken: number) {
   $('blockpop').classList.toggle('perfect', perfect);
-  show($('blockpop'), `${perfect ? 'Perfect Block!' : 'Block!'} (-${saved} damage)`, 1100);
+  show($('blockpop'), `${perfect ? 'Perfect Block!' : 'Block!'} (${taken} damage)`, 1100);
 }
 
 /** Jolt the shield up high: a perfect block, or a blow taken on it. */

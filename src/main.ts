@@ -36,10 +36,10 @@ const game: Game = new Game(parseLevel(levelText), {
     pop(slammed ? 'Stunned!' : 'Kick!');
     if (slammed) view.strike(id);
   },
-  enemyAttacked: (id, dx, dz, how, saved) => {
+  enemyAttacked: (id, dx, dz, how, taken) => {
     view.lunge(id, dx, dz);
     const blocked = how !== 'hit';
-    if (blocked) blockedPrompt(how === 'perfect', saved);
+    if (blocked) blockedPrompt(how === 'perfect', taken);
     setTimeout(() => {
       if (game.s.over) return;
       if (blocked) {
