@@ -6,7 +6,7 @@ with TypeScript, three.js and Vite. The full design lives in the design brief (a
 ## Playing
 
 - **First person:** W/S move, A/D strafe, Q/E turn, F attack, Space block, walk into things to interact.
-- **Combat:** an enemy next to you winds up her blow with a bar above her head (pinned to the screen edge when she is beside or behind you). The striped end of the bar is the window: Space there blocks most of the damage and makes your next hit within 2 s count double; stepping away there is a perfect dodge (+1 morale). Blocking too early fumbles the shield for a moment. Your health is morale.
+- **Combat:** an enemy next to you winds up her blow with a bar above her head (pinned to the screen edge when she is beside or behind you). The striped end of the bar is the window. Space there blocks most of the damage; for 2 s after, your next hit counts double, or Space again shield-bashes her back a tile (into a wall: 1 damage and stunned for 1.5 s). Stepping away inside the window dodges cleanly; stepping away any earlier gives her a free hit. Blocking too early fumbles the shield for a moment. Your health is morale.
 - **Map view (M):** the world pauses and the camera rises to a flat diagram of the board. A/D or the
   arrow keys choose where the spare goes in, Q/E turn it, F pushes, R resets the level, M goes back.
 

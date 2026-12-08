@@ -12,7 +12,7 @@ export interface EnemyDef {
   damage: number;
   /** Seconds for the attack bar to fill. Lower is faster. */
   attackTime: number;
-  /** The last part of the bar, as a fraction (0.25 = the last 25 %), where a block or a perfect dodge works. */
+  /** The last part of the bar, as a fraction (0.25 = the last 25 %), where a block or a safe dodge works. */
   blockWindow: number;
   /** Seconds she pauses after an attack before charging the next. */
   recover: number;
@@ -73,12 +73,13 @@ export const PLAYER = {
   attackCooldown: 0.55,
   /** Share of an attack's damage the shield stops on a good block. */
   shield: 0.6,
-  /** Seconds after a good block in which an attack deals double damage. */
+  /** Seconds after a good block in which an attack deals double damage, or Space shield-bashes. */
   counterTime: 2,
+  /** A shield bash that slams an enemy into a wall (or anything else) deals this and stuns her. */
+  bashDamage: 1,
+  stunTime: 1.5,
   /** Seconds the shield is stuck after a block outside any window, so mashing Space does not work. */
   fumble: 0.6,
-  /** Morale a perfect dodge gives back. */
-  perfectDodge: 1,
   chestHeal: 8,
 };
 
@@ -116,8 +117,12 @@ export const TEXT = {
       ? `You block the ${name.toLowerCase()}'s blow: only ${n} gets through. Strike back now!`
       : `You block the ${name.toLowerCase()}'s blow completely. Strike back now!`,
   fumble: 'You raise your shield too early and fumble it.',
-  dodged: (name: string) => `You step away. The ${name.toLowerCase()} swings at empty air.`,
-  perfectDodge: (name: string) => `Perfect dodge! The ${name.toLowerCase()} stumbles past you. (+1 morale)`,
+  dodged: (name: string) => `You slip away just in time. The ${name.toLowerCase()} swings at empty air.`,
+  opportunity: (name: string, n: number) =>
+    `You turn away too soon and the ${name.toLowerCase()} catches you in the back for ${n}.`,
+  bashPush: (name: string) => `Shield bash! The ${name.toLowerCase()} stumbles back a step.`,
+  bashSlam: (name: string, what: string, n: number) =>
+    `Shield bash! You slam the ${name.toLowerCase()} into the ${what} for ${n}. She's seeing stars.`,
   varenaGone: 'Varena snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.',
   winTitle: 'You escaped!',
   win: 'You head down the stairs to deeper, darker trouble.',

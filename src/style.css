@@ -81,6 +81,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ebar.hot .track { border-color: #fff; }
 .ebar.hot .ico svg path:first-child { fill: #000; stroke: #fff; }
 @keyframes hot { from { margin-left: -1px; } to { margin-left: 1px; } }
+.ebar.stun .win { display: none; }
+.ebar.stun .fill { background: repeating-linear-gradient(90deg, #fff 0 4px, #000 4px 6px); }
 .ebar.blocked .fill { background: repeating-linear-gradient(90deg, #fff 0 6px, #aaa 6px 8px); }
 .ebar .dir { font-family: Bangers, Impact, sans-serif; font-size: 18px; color: #000; line-height: 1; }
 .ebar.hot .dir { color: #fff; }

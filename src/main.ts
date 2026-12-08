@@ -25,8 +25,11 @@ const game: Game = new Game(parseLevel(levelText), {
     if (countered) pop('Counter!');
   },
   blockRaised: (good) => raiseShield(good),
-  dodged: (perfect) => {
-    if (perfect) pop('Perfect dodge!');
+  dodged: () => pop('Dodge!'),
+  bashed: (id, slammed) => {
+    raiseShield(true);
+    pop(slammed ? 'Stunned!' : 'Bash!');
+    if (slammed) view.strike(id);
   },
   enemyAttacked: (id, dx, dz, blocked) => {
     view.lunge(id, dx, dz);
