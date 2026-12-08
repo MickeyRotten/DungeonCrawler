@@ -100,9 +100,17 @@ export class View {
    */
   headOnScreen(id: number): { x: number; y: number } | null {
     const s = this.sprites.get(id);
-    if (!s) return null;
-    const h = SPRITES[s.kind]!.height;
-    const v = new THREE.Vector3(s.mesh.position.x, h + 0.06, s.mesh.position.z).project(this.camera);
+    return s ? this.onScreen(s, SPRITES[s.kind]!.height + 0.06) : null;
+  }
+
+  /** Where a point on an enemy is on screen, as a share of her height (0 feet, 1 head top). */
+  bodyOnScreen(id: number, share: number): { x: number; y: number } | null {
+    const s = this.sprites.get(id);
+    return s ? this.onScreen(s, SPRITES[s.kind]!.height * share) : null;
+  }
+
+  private onScreen(s: SpriteData, y: number): { x: number; y: number } | null {
+    const v = new THREE.Vector3(s.mesh.position.x, y, s.mesh.position.z).project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.95) return null;
     const el = this.renderer.domElement;
     return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };

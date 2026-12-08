@@ -12,20 +12,11 @@
     <div class="app">
       <div class="view" id="view">
         <canvas id="gl" aria-label="View of the dungeon"></canvas>
-        <svg class="sword" id="sword" viewBox="0 0 100 220" aria-hidden="true">
-          <polygon points="50,4 62,24 60,150 40,150 38,24" fill="#ddd" stroke="#000" stroke-width="6" stroke-linejoin="round"></polygon>
-          <polygon points="50,14 55,26 54,140 50,140" fill="#fff"></polygon>
-          <rect x="14" y="148" width="72" height="14" rx="5" fill="#555" stroke="#000" stroke-width="6"></rect>
-          <rect x="42" y="160" width="16" height="44" rx="4" fill="#aaa" stroke="#000" stroke-width="6"></rect>
-          <circle cx="50" cy="208" r="9" fill="#555" stroke="#000" stroke-width="6"></circle>
-        </svg>
-        <svg class="shield" id="shield" viewBox="0 0 120 150" aria-hidden="true">
-          <path d="M60 6 112 24v44c0 36-22 62-52 76C30 130 8 104 8 68V24z" fill="#ddd" stroke="#000" stroke-width="7" stroke-linejoin="round"></path>
-          <path d="M60 20 98 33v35c0 27-16 47-38 58C38 115 22 95 22 68V33z" fill="none" stroke="#555" stroke-width="5"></path>
-          <path d="M60 22v100M26 62h68" stroke="#555" stroke-width="5"></path>
-        </svg>
+        <img class="sword" id="sword" src="img/sword.webp" alt="" draggable="false" />
+        <img class="shield" id="shield" src="img/shield.webp" alt="" draggable="false" />
         <div class="blockpop" id="blockpop" aria-live="polite"></div>
         <div class="bars" id="bars"></div>
+        <div class="dmgs" id="dmgs" aria-hidden="true"></div>
         <div class="pop" id="pop" aria-live="polite"></div>
         <div class="flash" id="flash"></div>
         <div class="comp" id="comp">S</div>

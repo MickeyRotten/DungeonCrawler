@@ -4,6 +4,8 @@ import { Game } from './game/game';
 import { parseLevel } from './world/level';
 import { View } from './render/view';
 import { renderBars } from './ui/bars';
+import { damageNumber, renderDamage } from './ui/damage';
+import { renderSlash, slash } from './ui/slash';
 import { blockedPrompt, flash, pop, raiseShield, renderHud, showEnd, swing } from './ui/hud';
 import levelText from './levels/01-first-descent.txt?raw';
 
@@ -20,14 +22,17 @@ const game: Game = new Game(parseLevel(levelText), {
     view.moveTo(p.x, p.z, game.s.yaw, 165, { d, amt });
   },
   swung: swing,
-  enemyStruck: (id, how) => {
+  enemyStruck: (id, how, damage) => {
     view.strike(id, how === 'glancing' ? 0.35 : 1);
+    slash(view, id, how);
+    damageNumber(view, id, damage, how);
     if (how === 'counter') pop('Counter!');
   },
   blockRaised: (good) => raiseShield(good),
   dodged: () => pop('Dodge!'),
-  bashed: (id, slammed) => {
+  bashed: (id, slammed, damage) => {
     raiseShield(true);
+    if (damage > 0) damageNumber(view, id, damage, 'clean');
     pop(slammed ? 'Stunned!' : 'Bash!');
     if (slammed) view.strike(id);
   },
@@ -129,9 +134,11 @@ function frame(ts: number) {
   game.tick(dt);
   view.frame(dt, ts, game.s);
   const sword = document.getElementById('sword')!;
-  sword.style.opacity = game.s.attackCd > 0 ? '0.55' : '1';
+  sword.style.opacity = game.s.attackCd > 0 ? '0.7' : '1';
   sword.classList.toggle('counter', game.s.counter > 0);
   renderBars(game.s, view, bars);
+  renderDamage(view, ts);
+  renderSlash(view, ts);
   if (wasBusy && !view.busy && queued) {
     const k = queued;
     queued = null;
