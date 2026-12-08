@@ -24,6 +24,8 @@ export interface Actor {
   charge: number | null;
   /** The player blocked this attack in its window; it lands softened. */
   blocked: boolean;
+  /** Seconds left stunned after a shield bash into a wall: she can't move or attack. */
+  stun: number;
 }
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
@@ -31,7 +33,7 @@ export function chargeOf(a: Actor, attackTime: number): number | null {
   return a.charge === null ? null : Math.min(1, a.charge / attackTime);
 }
 
-/** True while the bar is inside its block / perfect dodge window. */
+/** True while the bar is inside its block / safe dodge window. */
 export function inWindow(a: Actor, attackTime: number, window: number): boolean {
   const c = chargeOf(a, attackTime);
   return c !== null && c >= 1 - window;
@@ -50,8 +52,10 @@ export interface GameState {
   attackCd: number;
   /** Seconds the shield stays stuck after a badly timed block. */
   blockLock: number;
-  /** Seconds left in which an attack counts double, after a good block. */
+  /** Seconds left in which an attack counts double, or Space bashes, after a good block. */
   counter: number;
+  /** The enemy whose blow was blocked: the one a shield bash hits. */
+  counterTarget: number | null;
   actors: Map<number, Actor>;
   log: string[];
   over: null | 'win' | 'lose';
@@ -74,7 +78,9 @@ export interface Feedback {
   enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean): void;
   /** Space was pressed: good says whether it caught an attack window. */
   blockRaised?(good: boolean): void;
-  dodged?(perfect: boolean): void;
+  dodged?(): void;
+  /** A shield bash pushed an enemy back, or slammed her into something and stunned her. */
+  bashed?(id: number, slammed: boolean): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
@@ -106,7 +112,7 @@ export class Game {
     const board = cloneState(this.level.start);
     const actors = new Map<number, Actor>();
     for (const e of board.entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false, stun: 0 });
     }
     this.s = {
       level: this.level,
@@ -118,6 +124,7 @@ export class Game {
       attackCd: 0,
       blockLock: 0,
       counter: 0,
+      counterTarget: null,
       actors,
       log: [],
       over: null,
@@ -184,23 +191,31 @@ export class Game {
       this.bump(e);
       return;
     }
-    // Enemies charging at the player's old tile miss if the player is no longer next to them.
+    // Stepping away from an enemy mid-attack: inside her window it is a clean dodge;
+    // any earlier and she gets a free hit as the player turns away (attack of opportunity).
     const charging = this.adjacentEnemies().filter(({ a }) => a.charge !== null);
     p.x = nx;
     p.z = nz;
     for (const { e, a, def } of charging) {
       if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
-      const perfect = inWindow(a, def.attackTime, def.blockWindow);
+      const safe = inWindow(a, def.attackTime, def.blockWindow);
       a.charge = null;
       a.blocked = false;
       a.cd = def.recover;
-      if (perfect) {
-        this.s.morale = Math.min(this.s.maxMorale, this.s.morale + PLAYER.perfectDodge);
-        this.say(TEXT.perfectDodge(def.name));
-      } else {
+      if (safe) {
         this.say(TEXT.dodged(def.name));
+        this.fb.dodged?.();
+      } else {
+        this.s.morale -= def.damage;
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, false);
+        this.say(TEXT.opportunity(def.name, def.damage));
+        if (this.s.morale <= 0) {
+          this.s.morale = 0;
+          this.fb.moved?.();
+          this.finish(false);
+          return;
+        }
       }
-      this.fb.dodged?.(perfect);
     }
     this.fb.moved?.();
     this.fb.hudChanged?.();
@@ -262,30 +277,78 @@ export class Game {
     const countered = this.s.counter > 0;
     const dmg = rnd(...PLAYER.damage) * (countered ? 2 : 1);
     this.s.counter = 0;
+    this.s.counterTarget = null;
     actor.morale -= dmg;
     this.fb.enemyStruck?.(e.id, countered);
-    let msg = countered ? TEXT.counterHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
-    if (actor.morale <= 0) {
-      this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
-      this.s.actors.delete(e.id);
-      msg += ` ${def.death}`;
-      this.fb.entitiesChanged?.();
-    }
-    this.say(msg);
+    const msg = countered ? TEXT.counterHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
+    this.say(actor.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
   }
 
-  /** Raise the shield. Works only inside an attack's block window; too early and it sticks for a moment. */
+  /** An enemy at 0 morale runs away. Returns her parting line. */
+  private rout(e: Entity): string {
+    this.s.board.entities = this.s.board.entities.filter((q) => q !== e);
+    this.s.actors.delete(e.id);
+    this.fb.entitiesChanged?.();
+    return isEnemy(e.kind) ? ENEMIES[e.kind].death : '';
+  }
+
+  /**
+   * Space. Inside an attack's block window it blocks. Right after a good block (the same
+   * 2 s as the counter) it shield-bashes the enemy who was blocked. Otherwise the shield
+   * comes up too early and sticks for a moment.
+   */
   block() {
     if (this.paused || this.s.blockLock > 0) return;
-    const caught = this.adjacentEnemies().filter(
-      ({ a, def }) => !a.blocked && inWindow(a, def.attackTime, def.blockWindow),
-    );
+    const near = this.adjacentEnemies();
+    const caught = near.filter(({ a, def }) => !a.blocked && inWindow(a, def.attackTime, def.blockWindow));
     for (const { a } of caught) a.blocked = true;
-    if (caught.length === 0) {
-      this.s.blockLock = PLAYER.fumble;
-      this.say(TEXT.fumble);
+    if (caught.length > 0) {
+      this.fb.blockRaised?.(true);
+      this.fb.hudChanged?.();
+      return;
     }
-    this.fb.blockRaised?.(caught.length > 0);
+    const target = this.s.counter > 0 ? near.find(({ e }) => e.id === this.s.counterTarget) : undefined;
+    if (target) {
+      this.bash(target.e, target.a);
+      return;
+    }
+    this.s.blockLock = PLAYER.fumble;
+    this.say(TEXT.fumble);
+    this.fb.blockRaised?.(false);
+    this.fb.hudChanged?.();
+  }
+
+  /** Shove an enemy one tile straight back; if something is in the way, she hits it and is stunned. */
+  private bash(e: Entity, a: Actor) {
+    const p = this.player;
+    const def = ENEMIES[e.kind as keyof typeof ENEMIES];
+    const dx = e.x - p.x;
+    const dz = e.z - p.z;
+    const tx = e.x + dx;
+    const tz = e.z + dz;
+    this.s.counter = 0;
+    this.s.counterTarget = null;
+    a.charge = null;
+    a.blocked = false;
+    const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
+    this.fb.bumped?.(d, 0.2);
+    const st = this.stairs();
+    const wall = !isFloor(this.s.board, tx, tz);
+    const thing = wall ? undefined : this.entityAt(tx, tz);
+    if (!wall && !thing && !(tx === st.x && tz === st.z)) {
+      e.x = tx;
+      e.z = tz;
+      a.cd = def.moveEvery;
+      this.say(TEXT.bashPush(def.name));
+      this.fb.bashed?.(e.id, false);
+    } else {
+      const what = wall ? 'wall' : thing ? (isEnemy(thing.kind) ? ENEMIES[thing.kind].name.toLowerCase() : thing.kind) : 'stairs';
+      a.morale -= PLAYER.bashDamage;
+      a.stun = PLAYER.stunTime;
+      this.fb.bashed?.(e.id, true);
+      const msg = TEXT.bashSlam(def.name, what, PLAYER.bashDamage);
+      this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
+    }
     this.fb.hudChanged?.();
   }
 
@@ -327,7 +390,10 @@ export class Game {
         if (dist !== 1) continue;
         const dmg = blocked ? Math.round(def.damage * (1 - PLAYER.shield)) : def.damage;
         this.s.morale -= dmg;
-        if (blocked) this.s.counter = PLAYER.counterTime;
+        if (blocked) {
+          this.s.counter = PLAYER.counterTime;
+          this.s.counterTarget = e.id;
+        }
         this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked);
         this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
         if (this.s.morale <= 0) {
@@ -335,6 +401,13 @@ export class Game {
           this.finish(false);
           return;
         }
+        continue;
+      }
+
+      // Stunned: she just stands there, seeing stars.
+      if (a.stun > 0) {
+        a.stun = Math.max(0, a.stun - dt);
+        if (a.stun === 0) a.cd = AI.firstAttackDelay;
         continue;
       }
 
@@ -413,6 +486,8 @@ export class Game {
     this.s.pushCount++;
     this.s.board = after;
     // Enemies that moved need a fresh approach before attacking.
+    this.s.counter = 0;
+    this.s.counterTarget = null;
     for (const a of this.s.actors.values()) {
       a.charge = null;
       a.blocked = false;
