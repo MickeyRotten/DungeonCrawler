@@ -1,13 +1,15 @@
 // The game's editable content, kept as plain data files next to this one:
 //   enemies.json  every enemy: name, level letter, picture, size, fighting numbers and lines
 //   npcs.json     the people you meet (just Varena for now): name, letter, picture, size
-//   tiles.json    the pictures for walls, floor and ceiling
+//   blocks.json   the 3 × 3 blocks levels are drawn with: a name and three rows of # and .
+//   tilesets.json each tileset's pictures (wall, floor, ceiling) and the atlas made of them
 // The level editor (editor.html) edits these files; the game reads them as they are.
 // The rules a value must follow are here too, so the editor and the tests agree.
 
 import enemies from './enemies.json';
 import npcs from './npcs.json';
-import tiles from './tiles.json';
+import blocks from './blocks.json';
+import tilesets from './tilesets.json';
 
 export interface EnemyDef {
   name: string;
@@ -45,15 +47,36 @@ export interface NpcDef {
   height: number;
 }
 
-export interface TileArt {
-  wall: string;
-  floor: string;
-  ceiling: string;
+/** A 3 × 3 block: three rows of three tiles, # wall and . floor, as it looks unturned. */
+export interface BlockDef {
+  name: string;
+  rows: string[];
 }
+
+/**
+ * The pictures a tileset has, in the order they sit in its atlas. A new kind of tile (a
+ * door, say) is added here, and every tileset gets a slot for it.
+ */
+export const TILE_SLOTS = [
+  { key: 'wall', label: 'Wall', help: 'Covers one side of a wall tile. Shown once per tile.', repeat: false },
+  { key: 'floor', label: 'Floor', help: 'Stretches over 3 × 3 floor tiles, then repeats. The preview shows it twice each way.', repeat: true },
+  { key: 'ceiling', label: 'Ceiling', help: 'Stretches over 3 × 3 tiles, then repeats. The preview shows it twice each way.', repeat: true },
+] as const;
+export type TileSlot = (typeof TILE_SLOTS)[number]['key'];
+
+/**
+ * A tileset: the look of a floor. Each level picks one. `atlas` is all its pictures in one
+ * image (under public/, made by the editor when the tileset is saved), which lets the game
+ * draw a whole floor in one go.
+ */
+export type TilesetDef = { name: string; atlas: string } & Record<TileSlot, string>;
 
 export const ENEMY_DATA: Record<string, EnemyDef> = enemies;
 export const NPC_DATA: Record<string, NpcDef> = npcs;
-export const TILE_ART: TileArt = tiles;
+export const BLOCK_DATA: Record<string, BlockDef> = blocks;
+export const TILESET_DATA: Record<string, TilesetDef> = tilesets;
+/** The tileset a level without a `tileset:` line uses: the first one. */
+export const defaultTileset = (all: Record<string, TilesetDef> = TILESET_DATA) => Object.keys(all)[0];
 
 /** Letters that mean something else on a map: wall, floor, player start, stairs down and up, chest. */
 export const RESERVED_CHARS = ['#', '.', '@', '>', '<', 'C'];
@@ -109,5 +132,14 @@ export function npcProblems(id: string, all: Record<string, NpcDef>, enemyList: 
   if (!(n.height >= ENEMY_LIMITS.height.min && n.height <= ENEMY_LIMITS.height.max)) {
     out.push(`Her size must be from ${ENEMY_LIMITS.height.min} to ${ENEMY_LIMITS.height.max}.`);
   }
+  return out;
+}
+
+/** Everything wrong with one tileset (empty if fine). */
+export function tilesetProblems(id: string, all: Record<string, TilesetDef>): string[] {
+  const t = all[id];
+  const out: string[] = [];
+  if (!t.name.trim()) out.push('It needs a name.');
+  for (const slot of TILE_SLOTS) if (!t[slot.key]) out.push(`It needs a ${slot.label.toLowerCase()} picture.`);
   return out;
 }

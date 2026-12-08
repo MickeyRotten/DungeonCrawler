@@ -3,6 +3,8 @@
 //
 //   name: The First Descent
 //   facing: E            (optional: the way the player starts facing, N E S or W; default S)
+//   tileset: stone       (optional: the look of the floor, from src/data/tilesets.json;
+//                         default the first tileset there)
 //   exit: 5,8 to 02-the-depths.txt 11,2
 //                        (optional, any number: the stairs at 5 across, 8 down lead to the
 //                         tile 11 across, 2 down on that floor. Counted from 1, top left.)
@@ -27,7 +29,7 @@ export type Dir = 0 | 1 | 2 | 3; // N E S W
 export const DX = [0, 1, 0, -1] as const;
 export const DZ = [-1, 0, 1, 0] as const;
 
-import { THINGS, thingByChar, type EntityKind, type Thing } from './catalog';
+import { BLOCKS, THINGS, readBlock, thingByChar, type BlockPiece, type EntityKind, type Thing } from './catalog';
 export type { EntityKind } from './catalog';
 
 export interface Entity {
@@ -56,6 +58,8 @@ export interface Level {
   name: string;
   /** The way the player faces at the start. */
   facing: Dir;
+  /** Its tileset's id in tilesets.json ('' when the file names none: the first is used). */
+  tileset: string;
   width: number;
   height: number;
   /** One flag per tile, row by row: true where it is floor. */
@@ -79,6 +83,7 @@ export function isFloor(level: Pick<Level, 'width' | 'height' | 'floor'>, x: num
 export function parseLevel(text: string, things: Thing[] = THINGS): Level {
   let name = 'Untitled';
   let facing: Dir = 2;
+  let tileset = '';
   let inMap = false;
   const rows: string[] = [];
   const notes: string[] = [];
@@ -95,7 +100,8 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
         const d = DIR_LETTERS.indexOf(value.trim().toUpperCase());
         if (d < 0 || value.trim().length !== 1) throw new Error('facing must be N, E, S or W');
         facing = d as Dir;
-      } else if (key === 'exit') exits.push(parseExit(value));
+      } else if (key === 'tileset') tileset = value.trim();
+      else if (key === 'exit') exits.push(parseExit(value));
       else if (key === 'map') inMap = true;
       else throw new Error(`Unknown level key "${key}"`);
       continue;
@@ -122,7 +128,7 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
     });
   });
   if (entities.filter((e) => e.kind === 'player').length > 1) throw new Error('level can have only one player start');
-  return { name, facing, width, height: rows.length, floor, entities, notes, exits };
+  return { name, facing, tileset, width, height: rows.length, floor, entities, notes, exits };
 }
 
 const EXIT_LINE = /^(\d+)\s*,\s*(\d+)\s+to\s+([\w-]+\.txt)\s+(\d+)\s*,\s*(\d+)$/;
@@ -139,10 +145,11 @@ function parseExit(value: string): Exit {
 export const exitText = (e: Exit) => `${e.x + 1},${e.z + 1} to ${e.to} ${e.tx + 1},${e.tz + 1}`;
 
 /** Writes a level back as text, in the same form parseLevel reads. `rows` are the map lines. */
-export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = []): string {
+export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = [], tileset = ''): string {
   return [
     `name: ${name}`,
     `facing: ${DIR_LETTERS[facing]}`,
+    ...(tileset ? [`tileset: ${tileset}`] : []),
     ...notes.map((n) => `; ${n}`),
     ...exits.map((e) => `exit: ${exitText(e)}`),
     'map:',
@@ -155,19 +162,16 @@ export const firstFloor = (files: string[]) => [...files].sort()[0];
 
 /**
  * Checks that a level is built of 3 × 3 blocks, and returns what is wrong (empty if all is
- * well). Each block is one of:
- *   corridor  wall corners, a floor centre, and each edge middle either open or closed:
- *             #.#   ###   #.#
- *             ...   #..   #.#   (a crossroads, a dead-end turn, a straight)
- *             #.#   ###   #.#
- *   room      all nine tiles floor
- *   solid     all nine tiles wall (filler)
- * A corridor's open edge must meet an open edge of the block next to it (or a room), so
- * no corridor runs into a wall. Rooms can't sit on the edge of the map.
- * Entities (@ > G S C V) count as floor.
+ * well). Every block must be one from blocks.json (turned any way), like
+ *             #.#   ###   #.#   ...
+ *             ...   #..   #.#   ...   (a crossroads, a corner, a straight, a room)
+ *             #.#   #.#   #.#   ...
+ * A doorway, a floor tile in the middle of a block's side with wall either side of it, must
+ * meet floor in the block next to it, so no corridor runs into a wall. Floor can't touch the
+ * edge of the map, so rooms can't sit there. Entities (@ > G S C V) count as floor.
  */
-export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>): string[] {
-  return blockProblems(level).map((p) => p.text);
+export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>, blocks: BlockPiece[] = BLOCKS): string[] {
+  return blockProblems(level, blocks).map((p) => p.text);
 }
 
 /** A problem blockErrors reports, with the block it is about (bx -1 when it is the whole map). */
@@ -177,56 +181,46 @@ export interface BlockProblem {
   text: string;
 }
 
-export function blockProblems(level: Pick<Level, 'width' | 'height' | 'floor'>): BlockProblem[] {
+/** The tiles along each side of a block, as (x, z) inside it, the middle one second. */
+const SIDES = [
+  [[0, 0], [1, 0], [2, 0]],
+  [[2, 0], [2, 1], [2, 2]],
+  [[0, 2], [1, 2], [2, 2]],
+  [[0, 0], [0, 1], [0, 2]],
+] as const;
+
+export function blockProblems(level: Pick<Level, 'width' | 'height' | 'floor'>, blocks: BlockPiece[] = BLOCKS): BlockProblem[] {
   const problems: BlockProblem[] = [];
   if (level.width % BLOCK || level.height % BLOCK) {
     return [{ bx: -1, bz: -1, text: `the map must be a whole number of 3 × 3 blocks (it is ${level.width} × ${level.height} tiles)` }];
   }
   const bw = level.width / BLOCK;
   const bh = level.height / BLOCK;
-  type Kind = 'corridor' | 'room' | 'solid' | 'bad';
-  const kinds: Kind[][] = [];
   const at = (bx: number, bz: number, lx: number, lz: number) => isFloor(level, bx * BLOCK + lx, bz * BLOCK + lz);
   const where = (bx: number, bz: number) => `block ${bx + 1} across, ${bz + 1} down`;
   for (let bz = 0; bz < bh; bz++) {
-    kinds.push([]);
     for (let bx = 0; bx < bw; bx++) {
-      let open = 0;
-      for (let lz = 0; lz < BLOCK; lz++) for (let lx = 0; lx < BLOCK; lx++) if (at(bx, bz, lx, lz)) open++;
-      const corners = [at(bx, bz, 0, 0), at(bx, bz, 2, 0), at(bx, bz, 0, 2), at(bx, bz, 2, 2)];
-      let kind: Kind;
-      if (open === 9) kind = 'room';
-      else if (open === 0) kind = 'solid';
-      else if (corners.some(Boolean)) kind = 'bad';
-      else if (!at(bx, bz, 1, 1)) kind = 'bad';
-      else kind = 'corridor';
-      if (kind === 'bad') {
-        problems.push({ bx, bz, text: `${where(bx, bz)}: needs wall corners and a floor centre (or all floor for a room)` });
+      const here = (t: readonly [number, number]) => at(bx, bz, t[0], t[1]);
+      const tiles: boolean[] = [];
+      for (let lz = 0; lz < BLOCK; lz++) for (let lx = 0; lx < BLOCK; lx++) tiles.push(at(bx, bz, lx, lz));
+      if (!readBlock(tiles, blocks)) {
+        problems.push({ bx, bz, text: `${where(bx, bz)}: this shape isn't one of the blocks (was its block changed or deleted on the Blocks page?)` });
       }
-      if (kind === 'room' && (bx === 0 || bz === 0 || bx === bw - 1 || bz === bh - 1)) {
-        problems.push({ bx, bz, text: `${where(bx, bz)}: a room can't be on the edge of the map` });
-      }
-      kinds[bz].push(kind);
-    }
-  }
-  for (let bz = 0; bz < bh; bz++) {
-    for (let bx = 0; bx < bw; bx++) {
-      if (kinds[bz][bx] !== 'corridor') continue;
+      let edge = false;
       for (let d = 0; d < 4; d++) {
-        if (!at(bx, bz, 1 + DX[d], 1 + DZ[d])) continue;
+        const [a, mid, b] = SIDES[d];
         const nx = bx + DX[d];
         const nz = bz + DZ[d];
+        const offMap = nx < 0 || nz < 0 || nx >= bw || nz >= bh;
+        const doorway = here(mid) && !here(a) && !here(b);
         const side = ['north', 'east', 'south', 'west'][d];
-        if (nx < 0 || nz < 0 || nx >= bw || nz >= bh) {
+        if (doorway && offMap) {
           problems.push({ bx, bz, text: `${where(bx, bz)}: its ${side} side opens off the map` });
-          continue;
-        }
-        const k = kinds[nz][nx];
-        if (k === 'room' || k === 'bad') continue;
-        if (k === 'solid' || !at(nx, nz, 1 - DX[d], 1 - DZ[d])) {
+        } else if (doorway && !isFloor(level, bx * BLOCK + mid[0] + DX[d], bz * BLOCK + mid[1] + DZ[d])) {
           problems.push({ bx, bz, text: `${where(bx, bz)}: its ${side} side runs into a wall (open the facing side of ${where(nx, nz)}, or close this one)` });
-        }
+        } else if (offMap && SIDES[d].some(here)) edge = true;
       }
+      if (edge) problems.push({ bx, bz, text: `${where(bx, bz)}: its floor touches the edge of the map (rooms can't be on the edge)` });
     }
   }
   return problems;

@@ -13,17 +13,18 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 ## What is here so far
 
 - `src/main.ts` – starts the game and connects the pieces below.
-- `src/data/` – the game's editable content as plain data files: `enemies.json` (every enemy's name, map letter, picture, size, numbers and lines), `npcs.json` (Varena's name, picture and size) and `tiles.json` (wall, floor and ceiling pictures). The editor writes them; `data.ts` holds the rules they must follow.
-- `src/world/catalog.ts` – the blocks levels are built from, and the list of things that can stand on a map (player start, stairs, chests, plus every enemy and person from `src/data/`). The game and the editor both read it.
+- `src/data/` – the game's editable content as plain data files: `enemies.json` (every enemy's name, map letter, picture, size, numbers and lines), `npcs.json` (Varena's name, picture and size), `blocks.json` (the 3 × 3 blocks levels are drawn with) and `tilesets.json` (each tileset's wall, floor and ceiling pictures, and its atlas). The editor writes them; `data.ts` holds the rules they must follow.
+- `src/world/catalog.ts` – the blocks levels are built from (from `blocks.json`, turned any way), and the list of things that can stand on a map (player start, stairs, chests, plus every enemy and person from `src/data/`). The game and the editor both read it.
 - `src/world/level.ts` – the tile map: reads and writes level files and works out walking distances.
 - `editor.html`, `src/editor/` – the editor (see below). It only runs with the dev server and isn't part of the built game.
 - `src/game/` – game rules (walking, fighting, enemy AI, what you have seen) and all text and numbers (`content.ts`).
-- `src/render/view.ts` – the three.js view: corridors and paper-doll sprites.
+- `src/render/view.ts` – the three.js view: corridors and paper-doll sprites. Each floor's walls, floor and ceiling are one mesh cut from its tileset's atlas, so the whole floor is drawn in one go.
+- `src/render/atlas.ts` – how a tileset's atlas is laid out, and how the editor makes it.
 - `src/ui/hud.ts` – morale, message log, dialogue, the map, pop-up words and end screen.
 - `src/ui/bars.ts` – the enemies' attack bars.
 - `src/levels/` – level files, one per floor, drawn as text (see the top of `src/world/level.ts` for the format). The game starts on the first file in name order (`01-…`), which needs a player start. Lines like `exit: 2,8 to 02-the-depths.txt 2,2` say where stairs lead (tiles counted from 1, across then down).
 - `tools/maze.mjs` – makes a new maze level to start from.
-- `public/img/` – images copied from the prototype. `reference/prototype.html` is the original prototype, kept for reference.
+- `public/img/` – images copied from the prototype. `public/tilesets/` – the tileset atlases the editor makes (don't edit them by hand). `reference/prototype.html` is the original prototype, kept for reference.
 - `tests/` – automatic checks, including that every part of the level can be reached.
 
 ## Commands
@@ -42,20 +43,26 @@ Starts the game at http://localhost:5173.
 npm run editor
 ```
 
-Starts the same dev server and opens the editor (http://localhost:5173/editor.html). It has four pages, behind the tabs at the top.
+Starts the same dev server and opens the editor (http://localhost:5173/editor.html). It has five pages, behind the tabs at the top.
 
 **Levels**
 
 - **Open** a level from `src/levels/`, start a **New** one, or open a level file from anywhere on your computer.
-- Set the level's name, its size in 3 × 3 blocks and the way the player starts facing.
+- Set the level's name, its size in 3 × 3 blocks, the way the player starts facing and its **tileset** (the look of its walls, floor and ceiling).
 - Pick a block and click or drag on the map to place it. R (or the Turn button) turns it; Shift+R turns it back. Right-click a placed block to turn it where it is.
 - Pick a thing and click a floor tile to place it. The player start and Varena can only be in one place, so placing one moves it. Right-click a thing to take it away.
 - Hover over the map to see a tile's place (across, down, counted from 1) and, on stairs, where they lead.
 - **Stairs between floors:** click stairs with the Stairs down or Stairs up tool (or place new ones) and the Stairs box opens. Pick the floor and the tile they should lead to, then **Link both ways**: stairs the other way (up for down) appear on that tile, leading back, and both floors are saved. **Unlink** takes them away again, as does removing linked stairs and saving. Linked stairs have a white dot on the map.
-- Problems (a corridor running into a wall, no player start on the first floor, stairs whose other end is missing) are listed at the bottom and framed in red on the map; click one to find it.
+- Problems (a corridor running into a wall, a shape that is no block any more, no player start on the first floor, stairs whose other end is missing) are listed at the bottom and framed in red on the map; click one to find it.
 - **Save** writes the file into `src/levels/`. **Download** saves a copy anywhere. **Play** opens the game in a new tab with the level as it is now, saved or not, starting on its player start (or on its stairs if it has none); the other floors are the saved ones.
 - Ctrl+Z undoes, Ctrl+Y (or Ctrl+Shift+Z) redoes, Ctrl+S saves.
-- New enemies from the Enemies page show up in the Things list at once. Play saves any unsaved Enemies, NPCs or Tiles changes first (after asking), because the game reads the saved files.
+- New enemies from the Enemies page show up in the Things list at once. Play saves any unsaved Blocks, Enemies, NPCs or Tiles changes first (after asking), because the game reads the saved files.
+
+**Blocks**
+- Pick a block on the left to change its name or shape: click a tile in the 3 × 3 grid to switch it between wall and floor. Under it you see the ways it can be turned.
+- New block makes one. Each block needs its own shape (turned any way), and a name.
+- A floor tile in the middle of a block's side, with wall either side of it, is a doorway: on a level it must meet floor in the next block. Floor can't touch the edge of the map.
+- Levels keep their tiles, not which block they came from. So if you change the shape of a block a level uses (or delete it), those spots show as problems on the Levels page until you redraw them; the page tells you which levels use a block before you do. New blocks show up in the Levels palette at once. Save blocks writes `src/data/blocks.json`.
 
 **Enemies**
 - Pick an enemy on the left to change her name, map letter, picture, size, fighting numbers (morale, damage, attack time, perfect block window, rest after attacking, step time) and lines. Each box says what it does.
@@ -65,7 +72,7 @@ Starts the same dev server and opens the editor (http://localhost:5173/editor.ht
 
 **NPCs:** Varena's name, picture and size. Her new name is used in the dialogue box and in what she says.
 
-**Tiles:** the pictures for walls, floor and ceiling. The floor and ceiling previews show the picture repeated, as in the game.
+**Tiles:** tilesets. Each level picks one. Pick a tileset on the left to change its name and its pictures for walls, floor and ceiling (the floor and ceiling previews show the picture repeated, as in the game). New tileset starts as a copy of the one selected; Delete only works once no level uses it. Save tilesets writes `src/data/tilesets.json` and, for each tileset whose pictures changed, makes its **atlas**: all its pictures in one image in `public/tilesets/`, which the game draws with. The page shows the atlas. Levels that name no tileset use the first one.
 
 **Pictures:** each picture box lists the pictures in `public/img`, or Upload… copies one from your computer into `public/img` (it never replaces a picture already there). Enemies and people look best as PNGs with a see-through background.
 

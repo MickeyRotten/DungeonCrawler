@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { makeBlocks } from '../src/world/catalog';
 import { blockErrors, distances, formatLevel, isFloor, parseLevel } from '../src/world/level';
 
 const text = readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8');
@@ -87,9 +88,32 @@ describe('the level parser', () => {
     expect(blocks(['#########', '#########', '#########', '###...###', '#@.....>#', '###...###', '#########', '#########', '#########'])).toEqual([]);
     expect(blocks(['#######', '#@..>#.', '#######'])[0]).toMatch(/whole number of 3 × 3 blocks/);
     expect(blocks(['######', '#@.#>#', '######'])[0]).toMatch(/east side runs into a wall/);
-    expect(blocks(['.#####', '#@..>#', '######'])[0]).toMatch(/needs wall corners/);
+    expect(blocks(['.#####', '#@..>#', '######'])[0]).toMatch(/isn't one of the blocks/);
     expect(blocks(['#.####', '#@..>#', '######'])[0]).toMatch(/north side opens off the map/);
-    expect(blocks(['...', '.@>', '...'])[0]).toMatch(/room can't be on the edge/);
+    expect(blocks(['...', '.@>', '...'])[0]).toMatch(/touches the edge of the map/);
+  });
+
+  test('a block made on the Blocks page can be used, and its doorways must meet floor', () => {
+    // A wide room: floor all along the top. Its sides aren't doorways, so it may face wall.
+    const blocks = makeBlocks({
+      solid: { name: 'Solid', rows: ['###', '###', '###'] },
+      end: { name: 'Dead end', rows: ['###', '#.#', '#.#'] },
+      hall: { name: 'Hall', rows: ['###', '...', '#.#'] },
+      wide: { name: 'Wide', rows: ['###', '...', '...'] },
+    });
+    const check = (rows: string[]) => blockErrors(parseLevel(map(rows)), blocks);
+    const rock = Array(3).fill('#########');
+    expect(check([...rock, '#########', '#@....###', '###...###', ...rock])).toEqual([]);
+    expect(check(['###', '.@.', '#.#']).join(' ')).toMatch(/west side opens off the map/);
+    expect(check(['######', '#@.###', '#.####'])[0]).toMatch(/isn't one of the blocks/);
+  });
+
+  test('reads and writes the tileset line', () => {
+    const l = parseLevel(`name: T\ntileset: crypt\nmap:\n#@>#`);
+    expect(l.tileset).toBe('crypt');
+    expect(parseLevel(map(['#@>#'])).tileset).toBe('');
+    expect(formatLevel('T', 2, ['#@>#'], [], [], 'crypt')).toContain('tileset: crypt\n');
+    expect(formatLevel('T', 2, ['#@>#'])).not.toContain('tileset');
   });
 
   test('reads stairs up and down, and where linked stairs lead', () => {

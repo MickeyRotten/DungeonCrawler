@@ -1,0 +1,9 @@
+{
+  "solid": { "name": "Solid rock", "rows": ["###", "###", "###"] },
+  "end": { "name": "Dead end", "rows": ["###", "#.#", "#.#"] },
+  "straight": { "name": "Straight", "rows": ["#.#", "#.#", "#.#"] },
+  "corner": { "name": "Corner", "rows": ["###", "#..", "#.#"] },
+  "tee": { "name": "T-junction", "rows": ["###", "...", "#.#"] },
+  "cross": { "name": "Crossroads", "rows": ["#.#", "...", "#.#"] },
+  "room": { "name": "Room", "rows": ["...", "...", "..."] }
+}

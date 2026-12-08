@@ -5,9 +5,10 @@
 // src/world/catalog.ts, enemies and people from the editor's working copy (store.ts), so a
 // new enemy made on the Enemies page is in the palette at once.
 
-import { BLOCK, BLOCKS, blockProblems, blockTiles, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, thingByChar, type BlockPiece, type Dir, type Exit, type Thing } from './game-data';
+import { blockCanvas } from './forms';
+import { BLOCK, blockProblems, blockTiles, defaultTileset, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, thingByChar, turnTiles, type BlockPiece, type Dir, type Exit, type Thing } from './game-data';
 import { PLAYTEST_KEY } from './playtest';
-import { onChange, say, spriteOf, things, unsavedData, saveAllData } from './store';
+import { blocks, live, onChange, say, spriteOf, things, unsavedData, saveAllData } from './store';
 
 // ---- The level being edited -------------------------------------------------------------
 
@@ -19,6 +20,8 @@ interface Doc {
   rows: string[][];
   /** Where linked stairs lead (tiles counted from 0). */
   exits: Exit[];
+  /** Its tileset's id ('' for none named: the first tileset). */
+  tileset: string;
 }
 
 let doc: Doc = blank(8, 6);
@@ -36,6 +39,7 @@ function blank(bw: number, bh: number): Doc {
     notes: ['Made in the level editor.'],
     rows: Array.from({ length: bh * BLOCK }, () => Array(bw * BLOCK).fill('#')),
     exits: [],
+    tileset: '',
   };
 }
 
@@ -48,12 +52,12 @@ function fromText(text: string): Doc {
     Array.from({ length: w }, (_, x) => (x < lvl.width && z < lvl.height && lvl.floor[z * lvl.width + x] ? '.' : '#')),
   );
   for (const e of lvl.entities) rows[e.z][e.x] = things().find((t) => t.kind === e.kind)!.char;
-  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits };
+  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits, tileset: lvl.tileset };
 }
 
 /** A level as file text. Links from tiles that no longer have stairs are dropped. */
 const docText = (d: Doc) =>
-  formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])));
+  formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])), d.tileset);
 const toText = () => docText(doc);
 const STAIRS_DOWN = '>';
 const STAIRS_UP = '<';
@@ -92,7 +96,7 @@ function redo() {
 // ---- Tools ------------------------------------------------------------------------------
 
 type Tool = { kind: 'block'; piece: BlockPiece } | { kind: 'thing'; thing: Thing };
-let tool: Tool = { kind: 'block', piece: BLOCKS.find((b) => b.id === 'straight')! };
+let tool: Tool = { kind: 'block', piece: blocks().find((b) => b.id === 'straight') ?? blocks()[0] };
 /** Quarter turns clockwise for the block being placed. */
 let turns = 0;
 
@@ -140,7 +144,7 @@ function altAction(x: number, z: number) {
   }
   const bx = Math.floor(x / BLOCK);
   const bz = Math.floor(z / BLOCK);
-  const found = readBlock(tilesOf(bx, bz));
+  const found = readBlock(tilesOf(bx, bz), blocks());
   if (!found || distinctTurns(found.piece) === 1) return;
   remember();
   placeBlock(bx, bz, found.piece, (found.turns + 1) % distinctTurns(found.piece));
@@ -335,7 +339,8 @@ function check() {
   const start = counts.get('@') ?? 0;
   if (isFirstFloor() && !start) missing.push('This is the first floor (first in name order): it needs a player start, where the game begins.');
   if (!start && !stairs) missing.push('The level needs stairs, or a player start.');
-  problems = { blocks: blockProblems(level), missing };
+  if (doc.tileset && !live.tilesets[doc.tileset]) missing.push(`Its tileset "${doc.tileset}" doesn't exist any more: pick one under Level.`);
+  problems = { blocks: blockProblems(level, blocks()), missing };
   const list = $('problems');
   list.replaceChildren();
   for (const text of missing) list.append(Object.assign(document.createElement('li'), { textContent: text }));
@@ -364,19 +369,7 @@ function check() {
 
 // ---- Panels -----------------------------------------------------------------------------
 
-function previewBlock(piece: BlockPiece, t: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = 42;
-  const g = c.getContext('2d')!;
-  const tiles = blockTiles(piece, t);
-  for (let i = 0; i < 9; i++) {
-    g.fillStyle = tiles[i] ? '#e8e8e8' : '#151515';
-    g.fillRect((i % 3) * 14, Math.floor(i / 3) * 14, 14, 14);
-  }
-  g.strokeStyle = '#777';
-  g.strokeRect(0.5, 0.5, 41, 41);
-  return c;
-}
+const previewBlock = (piece: BlockPiece, t: number) => blockCanvas(blockTiles(piece, t));
 
 function previewThing(thing: Thing): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -389,26 +382,27 @@ function previewThing(thing: Thing): HTMLCanvasElement {
 }
 
 function panels() {
-  const blocks = $('blocks');
-  blocks.replaceChildren();
-  for (const piece of BLOCKS) {
+  const palette = $('blocks');
+  palette.replaceChildren();
+  for (const piece of blocks()) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.setAttribute('aria-pressed', String(tool.kind === 'block' && tool.piece === piece));
-    b.append(previewBlock(piece, tool.kind === 'block' && tool.piece === piece ? turns : 0), piece.name);
+    const on = tool.kind === 'block' && tool.piece.id === piece.id;
+    b.setAttribute('aria-pressed', String(on));
+    b.append(previewBlock(piece, on ? turns : 0), piece.name);
     b.onclick = () => {
       tool = { kind: 'block', piece };
       turns %= distinctTurns(piece);
       panels();
     };
-    blocks.append(b);
+    palette.append(b);
   }
   const thingBox = $('things');
   thingBox.replaceChildren();
   for (const thing of things()) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.setAttribute('aria-pressed', String(tool.kind === 'thing' && tool.thing === thing));
+    b.setAttribute('aria-pressed', String(tool.kind === 'thing' && tool.thing.kind === thing.kind));
     b.append(previewThing(thing), thing.label);
     b.onclick = () => {
       tool = { kind: 'thing', thing };
@@ -440,6 +434,10 @@ function fields() {
   $<HTMLInputElement>('bw').value = String(W() / BLOCK);
   $<HTMLInputElement>('bh').value = String(H() / BLOCK);
   $<HTMLInputElement>('file').value = file;
+  const sets = $<HTMLSelectElement>('tileset');
+  sets.replaceChildren(...Object.entries(live.tilesets).map(([id, t]) => new Option(t.name || id, id)));
+  if (doc.tileset && !live.tilesets[doc.tileset]) sets.append(new Option(`${doc.tileset} (missing)`, doc.tileset));
+  sets.value = doc.tileset || defaultTileset(live.tilesets);
 }
 
 function refresh() {
@@ -633,6 +631,11 @@ function load(text: string, name: string) {
   }
 }
 
+$<HTMLSelectElement>('tileset').addEventListener('change', (ev) => {
+  remember();
+  doc.tileset = (ev.target as HTMLSelectElement).value;
+  refresh();
+});
 $<HTMLSelectElement>('open').addEventListener('change', (ev) => {
   const sel = ev.target as HTMLSelectElement;
   const f = saved.find((s) => s.file === sel.value);
@@ -887,6 +890,40 @@ window.addEventListener('resize', () => {
   draw();
 });
 
+// ---- Uses of blocks and tilesets, for the Blocks and Tiles pages -----------------------
+
+/** The saved level files and the open level, as map lines. */
+function allMaps(): { file: string; rows: string[] }[] {
+  const out = saved.filter((f) => f.file !== file).map((f) => ({ file: f.file, rows: mapLines(f.text).filter((l) => l.trim()) }));
+  out.push({ file: dirty ? `${file} (open, not saved)` : file, rows: doc.rows.map((r) => r.join('')) });
+  return out;
+}
+
+/** The levels with a block of these nine tiles on them, turned any way. */
+export function levelsUsingBlock(tiles: boolean[]): string[] {
+  const shapes = [0, 1, 2, 3].map((t) => turnTiles(tiles, t).join());
+  return allMaps()
+    .filter(({ rows }) => {
+      for (let bz = 0; bz + BLOCK <= rows.length; bz += BLOCK) {
+        for (let bx = 0; bx + BLOCK <= (rows[0]?.length ?? 0); bx += BLOCK) {
+          const t: boolean[] = [];
+          for (let z = 0; z < BLOCK; z++) for (let x = 0; x < BLOCK; x++) t.push(!isWall(rows[bz + z][bx + x] ?? '#'));
+          if (shapes.includes(t.join())) return true;
+        }
+      }
+      return false;
+    })
+    .map((m) => m.file);
+}
+
+/** The levels that use a tileset (a level naming none uses the first). */
+export function levelsUsingTileset(id: string): string[] {
+  const uses = (named: string) => (named || defaultTileset(live.tilesets)) === id;
+  const out = saved.filter((f) => f.file !== file && uses(/^tileset:\s*(\S+)/m.exec(f.text.split(/^map:/m)[0])?.[1] ?? '')).map((f) => f.file);
+  if (uses(doc.tileset)) out.push(dirty ? `${file} (open, not saved)` : file);
+  return out;
+}
+
 // ---- Start ------------------------------------------------------------------------------
 
 /** True while the open level has changes that aren't saved. */
@@ -937,6 +974,12 @@ export function showLevels() {
 
 // The palette and pictures follow the Enemies and NPCs pages.
 onChange(() => {
+  if (tool.kind === 'block') {
+    const id = tool.piece.id;
+    tool = { kind: 'block', piece: blocks().find((b) => b.id === id) ?? blocks()[0] };
+    turns %= distinctTurns(tool.piece);
+  }
+  fields();
   panels();
   check();
   draw();

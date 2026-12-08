@@ -1,12 +1,15 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, normalizePath, type Plugin } from 'vite';
 
 const LEVELS = resolve(import.meta.dirname, 'src/levels');
 const DATA = resolve(import.meta.dirname, 'src/data');
 const ART = resolve(import.meta.dirname, 'public/img');
+const ATLASES = resolve(import.meta.dirname, 'public/tilesets');
+/** Tileset ids, which name their atlas file. */
+const SAFE_ID = /^[\w-]+$/;
 /** The data files the editor may write. */
-const DATA_FILES = ['enemies.json', 'npcs.json', 'tiles.json'];
+const DATA_FILES = ['enemies.json', 'npcs.json', 'blocks.json', 'tilesets.json'];
 /** Picture names the editor may upload. */
 const ART_NAME = /^[\w-]+\.(png|jpe?g|webp|gif)$/i;
 
@@ -20,7 +23,7 @@ const SAFE_NAME = /^[\w-]+\.txt$/;
 
 /**
  * Lets the level editor (editor.html) list and save the files in src/levels, save the data
- * files in src/data and add pictures to public/img while the dev server runs. Nothing of
+ * files in src/data, add pictures to public/img and write tileset atlases to public/tilesets while the dev server runs. Nothing of
  * this goes into the built game.
  */
 function levelFiles(): Plugin {
@@ -74,6 +77,24 @@ function levelFiles(): Plugin {
           JSON.parse(text); // never write a broken file
           await writeFile(resolve(DATA, file), text);
           res.end('saved');
+        } catch (e) {
+          res.statusCode = 400;
+          res.end(String(e instanceof Error ? e.message : e));
+        }
+      });
+      // A tileset's atlas (made by the editor from its pictures): written over the old one,
+      // or deleted with the tileset.
+      server.middlewares.use('/__editor/atlas', async (req, res) => {
+        try {
+          const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? '';
+          if (!SAFE_ID.test(id)) throw new Error('bad tileset id');
+          const path = resolve(ATLASES, `${id}.jpg`);
+          if (req.method === 'POST') {
+            await mkdir(ATLASES, { recursive: true });
+            await writeFile(path, await body(req));
+          } else if (req.method === 'DELETE') await rm(path, { force: true });
+          else throw new Error('bad request');
+          res.end(`tilesets/${id}.jpg`);
         } catch (e) {
           res.statusCode = 400;
           res.end(String(e instanceof Error ? e.message : e));

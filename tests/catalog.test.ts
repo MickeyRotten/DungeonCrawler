@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ENEMIES, SPRITES } from '../src/game/content';
-import { BLOCKS, THINGS, blockTiles, distinctTurns, readBlock, turnOpen } from '../src/world/catalog';
+import { BLOCK_DATA } from '../src/data/data';
+import { BLOCKS, THINGS, blockDefProblems, blockTiles, distinctTurns, readBlock, rowsToTiles, tilesToRows, turnTiles } from '../src/world/catalog';
 import { formatLevel, parseLevel } from '../src/world/level';
 import firstLevel from '../src/levels/01-first-descent.txt?raw';
 
@@ -14,8 +15,17 @@ describe('the shared list of blocks and things', () => {
   });
 
   test('turning a quarter four times comes back round; a corner turns north-east to south-east', () => {
-    for (const piece of BLOCKS) expect(turnOpen(piece.open, 4)).toBe(piece.open);
-    expect(turnOpen(1 | 2, 1)).toBe(2 | 4);
+    for (const piece of BLOCKS) expect(turnTiles(piece.tiles, 4)).toEqual(piece.tiles);
+    expect(tilesToRows(turnTiles(rowsToTiles(['#.#', '#..', '###']), 1))).toEqual(['###', '#..', '#.#']);
+    expect(distinctTurns(BLOCKS.find((b) => b.id === 'straight')!)).toBe(2);
+    expect(distinctTurns(BLOCKS.find((b) => b.id === 'room')!)).toBe(1);
+  });
+
+  test('every block in blocks.json is fine, and two blocks of one shape are caught', () => {
+    for (const id of Object.keys(BLOCK_DATA)) expect(blockDefProblems(id, BLOCK_DATA), id).toEqual([]);
+    const twin = { ...BLOCK_DATA, twin: { name: 'Twin', rows: ['#.#', '#..', '###'] } };
+    expect(blockDefProblems('twin', twin).join(' ')).toMatch(/same shape as Corner, turned/);
+    expect(blockDefProblems('twin', { twin: { name: '', rows: ['##', '###', '###'] } })).toEqual(['It needs a name.', 'It must be three rows of three tiles.']);
   });
 
   test('tiles that are no proper block are not read as one', () => {
