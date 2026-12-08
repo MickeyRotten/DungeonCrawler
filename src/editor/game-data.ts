@@ -6,9 +6,10 @@
 // and no unsaved work on another page is lost.
 
 export * from '../data/data';
-export { BLOCKS, blockTiles, distinctTurns, makeThings, readBlock, thingByChar, type BlockPiece, type Thing } from '../world/catalog';
+export { blockDefProblems, blockTiles, distinctTurns, makeBlocks, makeThings, readBlock, rowsToTiles, thingByChar, tilesToRows, turnTiles, type BlockPiece, type Thing } from '../world/catalog';
+export { composeAtlas } from '../render/atlas';
 export { BLOCK, blockProblems, firstFloor, formatLevel, isExitKind, parseLevel, type Dir, type Exit } from '../world/level';
 
 if (import.meta.hot) {
-  import.meta.hot.accept(['../data/data', '../world/catalog', '../world/level'], () => {});
+  import.meta.hot.accept(['../data/data', '../world/catalog', '../world/level', '../render/atlas'], () => {});
 }

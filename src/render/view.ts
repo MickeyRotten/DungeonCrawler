@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 import { SPRITES } from '../game/content';
-import { TILE_ART } from '../data/data';
+import { TILESET_DATA, TILE_SLOTS, defaultTileset, type TileSlot } from '../data/data';
+import { cellUV } from './atlas';
 import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor } from '../world/level';
 
@@ -46,10 +47,9 @@ export class View {
   private sprites = new Map<number, SpriteData>();
   private aspects = new Map<string, number>();
   private spriteTex = new Map<string, THREE.Texture>();
-  private wallGeo = new THREE.BoxGeometry(1, 1, 1);
-  private wallMat: THREE.MeshBasicMaterial;
-  private floorTex: THREE.Texture;
-  private ceilTex: THREE.Texture;
+  private loader = new THREE.TextureLoader();
+  /** One material per tileset atlas, made when a floor first needs it. */
+  private atlases = new Map<string, THREE.MeshBasicMaterial>();
   private anim: CamAnim | null = null;
   private pose = { x: 0, z: 0, yaw: 0 };
 
@@ -59,18 +59,7 @@ export class View {
     this.scene.background = new THREE.Color(0x000000);
     this.scene.fog = new THREE.Fog(0x000000, FOG_NEAR, FOG_FAR);
 
-    const loader = new THREE.TextureLoader();
-    const load = (path: string, repeat = false) => {
-      const t = loader.load(path);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      return t;
-    };
-    this.wallMat = new THREE.MeshBasicMaterial({ map: load(TILE_ART.wall) });
-    this.floorTex = load(TILE_ART.floor, true);
-    this.ceilTex = load(TILE_ART.ceiling, true);
-
+    const loader = this.loader;
     for (const [kind, def] of Object.entries(SPRITES)) {
       const t = loader.load(def.img, (tex) => {
         const img = tex.image as HTMLImageElement;
@@ -122,35 +111,66 @@ export class View {
 
   // ---------- building ----------
 
-  /** Build the walls, floor and ceiling of a level. */
+  /** The material for a tileset's atlas. */
+  private atlas(path: string): THREE.MeshBasicMaterial {
+    let m = this.atlases.get(path);
+    if (!m) {
+      const t = this.loader.load(path);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      m = new THREE.MeshBasicMaterial({ map: t });
+      this.atlases.set(path, m);
+    }
+    return m;
+  }
+
+  /**
+   * Build the walls, floor and ceiling of a level as one mesh, every face cut from the
+   * level's tileset atlas, so the whole floor is drawn in one go. Only wall sides that face
+   * floor are made: the rest can never be seen.
+   */
   buildWorld(level: Level, entities: Entity[]) {
+    for (const m of this.world.children) (m as THREE.Mesh).geometry.dispose();
     this.world.clear();
-    const { width: w, height: h } = level;
-    // A wall cube on every wall tile that touches floor (diagonals too, for corners).
-    for (let z = -1; z <= h; z++) {
-      for (let x = -1; x <= w; x++) {
-        if (isFloor(level, x, z)) continue;
-        let touches = false;
-        for (let dz = -1; dz <= 1 && !touches; dz++) {
-          for (let dx = -1; dx <= 1 && !touches; dx++) touches = isFloor(level, x + dx, z + dz);
+    const set = TILESET_DATA[level.tileset] ?? TILESET_DATA[defaultTileset()];
+    const pos: number[] = [];
+    const uv: number[] = [];
+    type P = [number, number, number];
+    /** A square from four corners as seen from its front (bottom left, bottom right, top right, top left). */
+    const quad = (c: [P, P, P, P], slot: TileSlot, s0: number, s1: number, t0: number, t1: number) => {
+      const r = cellUV(TILE_SLOTS.length, TILE_SLOTS.findIndex((k) => k.key === slot));
+      const u = (s: number) => r.u0 + (r.u1 - r.u0) * s;
+      const v = (t: number) => r.v0 + (r.v1 - r.v0) * t;
+      const uvs = [[u(s0), v(t0)], [u(s1), v(t0)], [u(s1), v(t1)], [u(s0), v(t1)]];
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        pos.push(...c[i]);
+        uv.push(...uvs[i]);
+      }
+    };
+    // Floor and ceiling pictures each stretch over 3 × 3 tiles: which third of it a tile shows.
+    const third = (n: number) => (((n % TEXTURE_TILES) + TEXTURE_TILES) % TEXTURE_TILES) / TEXTURE_TILES;
+    const T = 1 / TEXTURE_TILES;
+    for (let z = 0; z < level.height; z++) {
+      for (let x = 0; x < level.width; x++) {
+        if (!isFloor(level, x, z)) continue;
+        const [l, r, n, s] = [x - 0.5, x + 0.5, z - 0.5, z + 0.5];
+        quad([[l, 0, s], [r, 0, s], [r, 0, n], [l, 0, n]], 'floor', third(x), third(x) + T, third(-z), third(-z) + T);
+        quad([[r, 1, s], [l, 1, s], [l, 1, n], [r, 1, n]], 'ceiling', third(-x), third(-x) + T, third(-z), third(-z) + T);
+        for (let d = 0; d < 4; d++) {
+          if (isFloor(level, x + DX[d], z + DZ[d])) continue;
+          // The wall side seen from this tile, looking its way: "right" is the next way round.
+          const cx = x + DX[d] / 2;
+          const cz = z + DZ[d] / 2;
+          const rx = DX[(d + 1) % 4] / 2;
+          const rz = DZ[(d + 1) % 4] / 2;
+          quad([[cx - rx, 0, cz - rz], [cx + rx, 0, cz + rz], [cx + rx, 1, cz + rz], [cx - rx, 1, cz - rz]], 'wall', 0, 1, 0, 1);
         }
-        if (!touches) continue;
-        const m = new THREE.Mesh(this.wallGeo, this.wallMat);
-        m.position.set(x, 0.5, z);
-        this.world.add(m);
       }
     }
-    // One floor and one ceiling plane over the whole map; walls stand on top of them.
-    for (const [tex, y, tilt] of [
-      [this.floorTex, 0, -Math.PI / 2],
-      [this.ceilTex, 1, Math.PI / 2],
-    ] as const) {
-      tex.repeat.set(w / TEXTURE_TILES, h / TEXTURE_TILES);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-      m.rotation.x = tilt;
-      m.position.set((w - 1) / 2, y, (h - 1) / 2);
-      this.world.add(m);
-    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    this.world.add(new THREE.Mesh(geo, this.atlas(set.atlas)));
     this.stairs.clear();
     for (const e of entities) {
       if (e.kind !== 'stairs' && e.kind !== 'upstairs') continue;

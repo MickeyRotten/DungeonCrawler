@@ -49,3 +49,29 @@ export function problemList(box: HTMLElement, problems: string[]) {
   box.replaceChildren(...problems.map((p) => el('li', { textContent: p })));
   box.hidden = problems.length === 0;
 }
+
+/** A small picture of a block's nine tiles: light floor, dark wall. */
+export function blockCanvas(tiles: boolean[], size = 42): HTMLCanvasElement {
+  const c = el('canvas', { width: size, height: size });
+  const g = c.getContext('2d')!;
+  const t = size / 3;
+  for (let i = 0; i < 9; i++) {
+    g.fillStyle = tiles[i] ? '#e8e8e8' : '#151515';
+    g.fillRect((i % 3) * t, Math.floor(i / 3) * t, t, t);
+  }
+  g.strokeStyle = '#777';
+  g.strokeRect(0.5, 0.5, size - 1, size - 1);
+  return c;
+}
+
+/** A list on the left of a data page: a picture and a name per entry. */
+export function simpleList(list: HTMLElement, items: { id: string; name: string; pic: HTMLElement; bad: boolean }[], selected: string, pick: (id: string) => void) {
+  list.replaceChildren(
+    ...items.map((it) => {
+      const b = el('button', { type: 'button', className: it.bad ? 'bad' : '' }, it.pic, el('span', { className: 'who', textContent: it.name || '(no name)' }));
+      b.setAttribute('aria-pressed', String(it.id === selected));
+      b.onclick = () => pick(it.id);
+      return el('li', {}, b);
+    }),
+  );
+}

@@ -2,10 +2,10 @@
 // them. The game reads levels with it and the level editor (editor.html) shows it as its
 // palette, so a new piece or a new kind of thing is added here once and both pick it up.
 //
-// Enemies and people come from the data files in src/data/ (edited on the editor's Enemies
-// and NPCs pages), so adding one there adds her here too.
+// Blocks, enemies and people come from the data files in src/data/ (edited on the editor's
+// Blocks, Enemies and NPCs pages), so adding one there adds it here too.
 
-import { ENEMY_DATA, NPC_DATA, type EnemyDef, type NpcDef } from '../data/data';
+import { BLOCK_DATA, ENEMY_DATA, NPC_DATA, type BlockDef, type EnemyDef, type NpcDef } from '../data/data';
 
 export interface Thing {
   kind: string;
@@ -41,65 +41,64 @@ export type EntityKind = string;
 /** The thing a level file letter stands for, if any. */
 export const thingByChar = (ch: string, things: Thing[] = THINGS): Thing | undefined => things.find((t) => t.char === ch);
 
-/**
- * A 3 × 3 block. `open` says which edge middles are floor in its first turn, one bit per
- * side: 1 north, 2 east, 4 south, 8 west. Turning it a quarter clockwise moves north to east.
- */
+/** A 3 × 3 block, ready to place: its nine tiles row by row, true where it is floor. */
 export interface BlockPiece {
   id: string;
   name: string;
-  open: number;
-  /** All nine tiles floor. Can't sit on the map's edge. */
-  room?: boolean;
-  /** All nine tiles wall. */
-  solid?: boolean;
+  tiles: boolean[];
 }
 
-export const BLOCKS: BlockPiece[] = [
-  { id: 'solid', name: 'Solid rock', open: 0, solid: true },
-  { id: 'end', name: 'Dead end', open: 4 },
-  { id: 'straight', name: 'Straight', open: 1 | 4 },
-  { id: 'corner', name: 'Corner', open: 2 | 4 },
-  { id: 'tee', name: 'T-junction', open: 2 | 4 | 8 },
-  { id: 'cross', name: 'Crossroads', open: 15 },
-  { id: 'room', name: 'Room', open: 15, room: true },
-];
+/** Three rows of # and . as nine floor flags. */
+export const rowsToTiles = (rows: string[]): boolean[] => [...rows.join('')].map((c) => c !== '#');
+/** Nine floor flags as three rows of # and . */
+export const tilesToRows = (tiles: boolean[]): string[] =>
+  [0, 1, 2].map((r) => tiles.slice(r * 3, r * 3 + 3).map((f) => (f ? '.' : '#')).join(''));
 
-/** The open sides after turning a block clockwise this many quarter turns. */
-export function turnOpen(open: number, turns: number): number {
-  let o = open;
-  for (let i = 0; i < ((turns % 4) + 4) % 4; i++) o = ((o << 1) | (o >> 3)) & 15;
-  return o;
-}
+/** The blocks from blocks.json, in their order. */
+export const makeBlocks = (data: Record<string, BlockDef>): BlockPiece[] =>
+  Object.entries(data).map(([id, b]) => ({ id, name: b.name, tiles: rowsToTiles(b.rows) }));
 
-/** Turns that look different: a crossroads looks the same every way, a straight only two. */
-export function distinctTurns(piece: BlockPiece): number {
-  if (piece.room || piece.solid) return 1;
-  for (const n of [1, 2]) if (turnOpen(piece.open, n) === piece.open) return n;
-  return 4;
-}
+/** Every block levels can be drawn with (edited on the editor's Blocks page). */
+export const BLOCKS: BlockPiece[] = makeBlocks(BLOCK_DATA);
 
-/** The block's nine tiles, row by row: true where it is floor. */
-export function blockTiles(piece: BlockPiece, turns = 0): boolean[] {
-  if (piece.room) return Array(9).fill(true);
-  if (piece.solid) return Array(9).fill(false);
-  const open = turnOpen(piece.open, turns);
-  const t = Array(9).fill(false);
-  t[4] = true;
-  if (open & 1) t[1] = true;
-  if (open & 2) t[5] = true;
-  if (open & 4) t[7] = true;
-  if (open & 8) t[3] = true;
+/** Nine tiles turned clockwise this many quarter turns: the top row becomes the right column. */
+export function turnTiles(tiles: boolean[], turns: number): boolean[] {
+  let t = tiles;
+  for (let i = 0; i < ((turns % 4) + 4) % 4; i++) t = t.map((_, k) => t[(2 - (k % 3)) * 3 + Math.floor(k / 3)]);
   return t;
 }
 
-/** Which piece, turned which way, these nine tiles are (null if they aren't a proper block). */
-export function readBlock(tiles: boolean[]): { piece: BlockPiece; turns: number } | null {
-  for (const piece of BLOCKS) {
-    for (let turns = 0; turns < distinctTurns(piece); turns++) {
-      const t = blockTiles(piece, turns);
-      if (t.every((v, i) => v === tiles[i])) return { piece, turns };
-    }
+const same = (a: boolean[], b: boolean[]) => a.every((v, i) => v === b[i]);
+
+/** Turns that look different: a crossroads looks the same every way, a straight only two. */
+export function distinctTurns(piece: Pick<BlockPiece, 'tiles'>): number {
+  for (const n of [1, 2]) if (same(turnTiles(piece.tiles, n), piece.tiles)) return n;
+  return 4;
+}
+
+/** The block's nine tiles, turned clockwise `turns` quarter turns. */
+export const blockTiles = (piece: Pick<BlockPiece, 'tiles'>, turns = 0): boolean[] => turnTiles(piece.tiles, turns);
+
+/** Which block, turned which way, these nine tiles are (null if they aren't one of them). */
+export function readBlock(tiles: boolean[], blocks: BlockPiece[] = BLOCKS): { piece: BlockPiece; turns: number } | null {
+  for (const piece of blocks) {
+    for (let turns = 0; turns < distinctTurns(piece); turns++) if (same(blockTiles(piece, turns), tiles)) return { piece, turns };
   }
   return null;
+}
+
+/** Everything wrong with one block in blocks.json (empty if it is fine). */
+export function blockDefProblems(id: string, all: Record<string, BlockDef>): string[] {
+  const b = all[id];
+  const out: string[] = [];
+  if (!b.name.trim()) out.push('It needs a name.');
+  if (b.rows.length !== 3 || b.rows.some((r) => !/^[#.]{3}$/.test(r))) return [...out, 'It must be three rows of three tiles.'];
+  const tiles = rowsToTiles(b.rows);
+  for (const [other, o] of Object.entries(all)) {
+    if (other === id || o.rows.length !== 3) continue;
+    const t = rowsToTiles(o.rows);
+    const turn = [0, 1, 2, 3].find((n) => same(turnTiles(t, n), tiles));
+    if (turn !== undefined) out.push(`It is the same shape as ${o.name.trim() || 'another block'}${turn ? ', turned' : ''}. Each block needs its own shape.`);
+  }
+  return out;
 }

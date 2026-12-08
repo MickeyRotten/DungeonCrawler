@@ -13,6 +13,7 @@
       <h1>Editor</h1>
       <nav class="tabs" role="tablist" aria-label="Pages">
         <button type="button" role="tab" data-page="levels">Levels</button>
+        <button type="button" role="tab" data-page="blocks">Blocks</button>
         <button type="button" role="tab" data-page="enemies">Enemies</button>
         <button type="button" role="tab" data-page="npcs">NPCs</button>
         <button type="button" role="tab" data-page="tiles">Tiles</button>
@@ -43,6 +44,7 @@
             <input id="bh" type="number" min="1" max="40" aria-label="Blocks down" /> blocks
           </div>
           <div class="row">Player faces <span class="seg" id="facing"></span></div>
+          <label class="row">Tileset <select id="tileset" aria-label="The level's tileset"></select></label>
         </section>
         <section>
           <h2>Blocks <span class="sm">R turns · Shift+R back</span></h2>
@@ -82,6 +84,20 @@
       </footer>
     </section>
 
+    <section class="page data" id="page-blocks" hidden>
+      <div class="bar">
+        <h2>Blocks</h2>
+        <button id="block-new" type="button">New block</button>
+        <span class="sm">The 3 × 3 pieces levels are drawn with.</span>
+        <span class="grow"></span>
+        <button id="block-save" type="button" class="main">Save blocks</button>
+      </div>
+      <div class="split">
+        <ul class="roster" id="block-list" aria-label="Blocks"></ul>
+        <div class="form" id="block-form"></div>
+      </div>
+    </section>
+
     <section class="page data" id="page-enemies" hidden>
       <div class="bar">
         <h2>Enemies</h2>
@@ -110,12 +126,16 @@
 
     <section class="page data" id="page-tiles" hidden>
       <div class="bar">
-        <h2>Tiles</h2>
-        <span class="sm">Black-and-white pictures fit the game best.</span>
+        <h2>Tilesets</h2>
+        <button id="tileset-new" type="button">New tileset</button>
+        <span class="sm">Each level picks one. Black-and-white pictures fit the game best.</span>
         <span class="grow"></span>
-        <button id="tile-save" type="button" class="main">Save tiles</button>
+        <button id="tile-save" type="button" class="main">Save tilesets</button>
       </div>
-      <div class="tiles" id="tile-form"></div>
+      <div class="split">
+        <ul class="roster" id="tileset-list" aria-label="Tilesets"></ul>
+        <div class="form" id="tile-form"></div>
+      </div>
     </section>
 
     <script type="module" src="/src/editor/editor.ts"></script>

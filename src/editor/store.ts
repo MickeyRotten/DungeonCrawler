@@ -1,13 +1,22 @@
 // The editor's working copy of the data files, shared by its pages. Each page changes it
 // and calls changed(); the others redraw (the Levels palette picks up a new enemy at once).
 
-import { ENEMY_DATA, NPC_DATA, TILE_ART, makeThings, type EnemyDef, type NpcDef, type Thing, type TileArt } from './game-data';
+import { BLOCK_DATA, ENEMY_DATA, NPC_DATA, TILESET_DATA, makeBlocks, makeThings, type BlockDef, type BlockPiece, type EnemyDef, type NpcDef, type Thing, type TilesetDef } from './game-data';
 
-export const live: { enemies: Record<string, EnemyDef>; npcs: Record<string, NpcDef>; tiles: TileArt } = {
+export const live: {
+  enemies: Record<string, EnemyDef>;
+  npcs: Record<string, NpcDef>;
+  blocks: Record<string, BlockDef>;
+  tilesets: Record<string, TilesetDef>;
+} = {
   enemies: structuredClone(ENEMY_DATA),
   npcs: structuredClone(NPC_DATA),
-  tiles: structuredClone(TILE_ART),
+  blocks: structuredClone(BLOCK_DATA),
+  tilesets: structuredClone(TILESET_DATA),
 };
+
+/** The blocks levels are drawn with, from the working copy. */
+export const blocks = (): BlockPiece[] => makeBlocks(live.blocks);
 
 /** Everything that can go on a map, from the working copy. */
 export const things = (): Thing[] => makeThings(live.enemies, live.npcs);
@@ -22,12 +31,20 @@ const listeners = new Set<() => void>();
 export const onChange = (f: () => void) => listeners.add(f);
 export const changed = () => listeners.forEach((f) => f());
 
-export type DataFile = 'enemies.json' | 'npcs.json' | 'tiles.json';
+export type DataFile = 'enemies.json' | 'npcs.json' | 'blocks.json' | 'tilesets.json';
 
 /** Writes a data file into src/data through the dev server. Throws with the reason if it can't. */
 export async function saveData(file: DataFile, value: unknown) {
   const res = await fetch(`/__editor/data?file=${file}`, { method: 'POST', body: JSON.stringify(value, null, 2) + '\n' });
   if (!res.ok) throw new Error((await res.text()) || res.statusText);
+}
+
+/** A short, safe id for a data file entry, from its name, not one of `taken`. */
+export function slug(name: string, taken: string[], fallback: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallback;
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
 }
 
 /** A short message line at the bottom of the window. */

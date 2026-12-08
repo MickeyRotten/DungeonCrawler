@@ -70,6 +70,7 @@ input[type='number'] { width: 4.2em; }
 .split { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; }
 .roster { list-style: none; margin: 0; padding: 10px; overflow-y: auto; border-right: 2px solid #222; display: flex; flex-direction: column; gap: 6px; }
 .roster button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 8px; }
+.roster canvas { width: 40px; height: 40px; border-radius: 4px; }
 .roster img { width: 40px; height: 40px; object-fit: contain; background: #e8e8e8; border-radius: 4px; }
 .roster .who { flex: 1; }
 .roster .chip { font-family: Bangers, Impact, sans-serif; font-size: 18px; border: 2px solid currentColor; border-radius: 6px; padding: 0 6px; }
@@ -105,7 +106,19 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 .prow select { flex: 1; min-width: 0; max-width: 200px; }
 
 /* Tiles page */
-.tiles { display: flex; gap: 32px; flex-wrap: wrap; padding: 16px 20px; overflow-y: auto; }
+.tiles { display: flex; gap: 32px; flex-wrap: wrap; margin-bottom: 18px; }
+.atlas { width: 240px; height: 240px; object-fit: contain; border: 2px solid var(--d); border-radius: 8px; background: #111; }
+.used { color: var(--l); max-width: 1060px; }
+.used.warn { color: var(--bad); }
+
+/* Blocks page: the 3 × 3 editor and the block turned each way. */
+.grid3 { display: grid; grid-template-columns: repeat(3, 72px); grid-template-rows: repeat(3, 72px); gap: 3px; padding: 3px; background: #333; width: max-content; border-radius: 6px; }
+.grid3 button { border: 0; border-radius: 2px; padding: 0; }
+.grid3 button.floor { background: #e8e8e8; }
+.grid3 button.wall { background: #151515; }
+.grid3 button.floor:hover { background: #fff; }
+.grid3 button.wall:hover { background: #2c2c2c; }
+.turns { display: flex; gap: 10px; }
 .tilecard { display: flex; flex-direction: column; gap: 6px; width: 240px; }
 .tilecard h3 { margin: 0; font-family: Bangers, Impact, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: .05em; }
 .tilecard .pview { width: 240px; height: 240px; }
