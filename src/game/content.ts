@@ -75,7 +75,7 @@ export const VARENA_LINES = [
   'F swings your sword. Hit them whenever you like, but it won’t stop a swing that’s already coming: you’ll trade blows.',
   'When one winds up, a bar fills over her head. See the marked bit at the end? Swing right then and you parry: no harm done, and she loses her footing a little.',
   'Three parries and she staggers, seeing stars. Hit her then for three times the damage, or press Space to kick her flying into a wall.',
-  'Space kicks any time, too: it shoves her back a step. And stepping away in that marked bit makes her swing at nothing. Too early and she whacks you in the back.',
+  "Space kicks any time, too: it shoves her back a step. Or just step out of the way: her blow hits the spot where you stood, so if you're gone, she swings at nothing.",
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
 
@@ -93,8 +93,6 @@ export const TEXT = {
   staggered: (name: string) => `Parry! The ${name.toLowerCase()} staggers, seeing stars. Hit her hard, or kick her!`,
   enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} hits you for ${n}.`,
   dodged: (name: string) => `You slip away just in time. The ${name.toLowerCase()} swings at empty air.`,
-  opportunity: (name: string, n: number) =>
-    `You turn away too soon and the ${name.toLowerCase()} catches you in the back for ${n}.`,
   kickAir: 'You kick at nothing.',
   kickTired: 'Your leg needs a moment before the next kick.',
   kickStill: (name: string) => `You kick the ${name.toLowerCase()}. She doesn't budge.`,

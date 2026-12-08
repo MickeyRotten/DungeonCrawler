@@ -18,7 +18,8 @@ const S = ENEMIES.slime;
 function duel(map = level) {
   const g = new Game(map);
   const goblin = g.s.entities.find((e) => e.kind === 'goblin')!;
-  g.s.actors.set(goblin.id, { ...newActor(G.morale), cd: 0, charge: 0 });
+  const p = g.player;
+  g.s.actors.set(goblin.id, { ...newActor(G.morale), cd: 0, charge: 0, aimX: p.x, aimZ: p.z });
   return { g, actor: g.s.actors.get(goblin.id)!, goblin };
 }
 const corridor = (row: string) => parseLevel(`name: Hall\nfacing: E\nmap:\n${'#'.repeat(row.length)}\n${row}\n#>${'#'.repeat(row.length - 2)}`);
@@ -253,27 +254,45 @@ describe('kick', () => {
 });
 
 describe('dodging', () => {
-  test('stepping away inside the window is a clean dodge', () => {
-    const { g, actor } = duel();
-    run(g, inside);
-    g.step(2);
-    expect(g.s.morale).toBe(PLAYER.morale);
-    expect(actor.charge).toBeNull();
+  test('her blow hits the tile she aimed at: stepping away at any point of the wind-up is safe', () => {
+    for (const when of [0.01, before, inside]) {
+      const { g, actor } = duel();
+      run(g, when);
+      g.step(2);
+      run(g, G.attackTime);
+      expect(g.s.morale).toBe(PLAYER.morale);
+      expect(actor.charge).toBeNull(); // she swung at nothing
+    }
   });
 
-  test('stepping away before the window gives her a free hit', () => {
-    const { g } = duel();
-    run(g, before);
+  test('a miss says so', () => {
+    let dodged = 0;
+    const g = new Game(level, { dodged: () => dodged++ });
+    const goblin = g.s.entities.find((e) => e.kind === 'goblin')!;
+    g.s.actors.set(goblin.id, { ...newActor(G.morale), cd: 0, charge: 0, aimX: g.player.x, aimZ: g.player.z });
     g.step(2);
+    run(g, G.attackTime);
+    expect(dodged).toBe(1);
+    expect(g.s.log[0]).toContain('empty air');
+  });
+
+  test('stepping away and back before her blow lands still gets you hit', () => {
+    const { g } = duel();
+    g.step(2);
+    g.step(0);
+    run(g, G.attackTime);
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
   });
 
-  test('stepping away during her pause is safe', () => {
-    const { g, actor } = duel();
-    actor.charge = null;
-    actor.cd = 99;
-    g.step(2);
-    expect(g.s.morale).toBe(PLAYER.morale);
+  test('when she starts winding up, she aims where the player stands', () => {
+    const g = new Game(level);
+    const goblin = g.s.entities.find((e) => e.kind === 'goblin')!;
+    const a = g.s.actors.get(goblin.id)!;
+    a.cd = 0;
+    a.alert = 3;
+    g.tick(0.01);
+    expect(a.charge).not.toBeNull();
+    expect([a.aimX, a.aimZ]).toEqual([g.player.x, g.player.z]);
   });
 });
 
