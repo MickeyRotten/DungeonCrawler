@@ -7,7 +7,7 @@
 
 import { picker } from './art';
 import { el, field, problemList, simpleList } from './forms';
-import { TILE_SLOTS, composeAtlas, tilesetProblems, type TilesetDef } from './game-data';
+import { TILE_SLOTS, atlasLayout, composeAtlas, tilesetProblems, type TilesetDef } from './game-data';
 import { levelsUsingTileset } from './levels';
 import { changed, live, registerDataPage, saveData, say, slug } from './store';
 
@@ -104,7 +104,8 @@ function make() {
   let n = 1;
   while (live.tilesets[`tileset-${n}`]) n++;
   const id = `tileset-${n}`;
-  live.tilesets[id] = { ...(base ? structuredClone(base) : { wall: '', floor: '', ceiling: '' }), name: 'New Tileset', atlas: '' };
+  const blank = Object.fromEntries(TILE_SLOTS.map((k) => [k.key, ''])) as Record<(typeof TILE_SLOTS)[number]['key'], string>;
+  live.tilesets[id] = { ...(base ? structuredClone(base) : blank), name: 'New Tileset', atlas: '' };
   selected = id;
   touch();
   form();
@@ -137,11 +138,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** True if the picture is there. (The dev server answers a missing one with a web page, so check it is a picture.) */
-async function exists(path: string) {
+/**
+ * True if the atlas is there and made for today's tile kinds (an atlas from before a kind
+ * was added to TILE_SLOTS is the wrong size, and is made again).
+ */
+async function atlasCurrent(path: string) {
   if (!path) return false;
-  const res = await fetch(path, { method: 'HEAD', cache: 'no-store' });
-  return res.ok && (res.headers.get('content-type') ?? '').startsWith('image/');
+  try {
+    const img = await loadImage(path);
+    const l = atlasLayout(TILE_SLOTS.length);
+    return img.naturalWidth === l.width && img.naturalHeight === l.height;
+  } catch {
+    return false;
+  }
 }
 
 /** Makes a tileset's atlas from its pictures, writes it, and returns its path (with a version, so nothing shows an old copy). */
@@ -170,7 +179,7 @@ async function save(): Promise<boolean> {
       const was = saved[key];
       const same = was && TILE_SLOTS.every((s) => was[s.key] === t[s.key]);
       say(`Saving ${t.name}…`);
-      const atlas = same && (await exists(t.atlas)) ? t.atlas : await makeAtlas(key, t);
+      const atlas = same && (await atlasCurrent(t.atlas)) ? t.atlas : await makeAtlas(key, t);
       out[key] = { ...t, name: t.name.trim(), atlas };
       if (id === selected) selected = key;
     }

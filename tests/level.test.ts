@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { makeBlocks } from '../src/world/catalog';
-import { blockErrors, distances, formatLevel, isFloor, parseLevel } from '../src/world/level';
+import { blockErrors, distances, formatLevel, isFloor, parseLevel, stairsFoot, stairsWay } from '../src/world/level';
 
 const text = readFileSync(join(import.meta.dirname, '../src/levels/01-first-descent.txt'), 'utf8');
 const level = parseLevel(text);
@@ -106,6 +106,19 @@ describe('the level parser', () => {
     expect(check([...rock, '#########', '#@....###', '###...###', ...rock])).toEqual([]);
     expect(check(['###', '.@.', '#.#']).join(' ')).toMatch(/west side opens off the map/);
     expect(check(['######', '#@.###', '#.####'])[0]).toMatch(/isn't one of the blocks/);
+  });
+
+  test('reads and writes which way stairs up climb, and works it out when not said', () => {
+    const l = parseLevel(`climb: 3,2 W\nmap:\n#####\n#..<#\n#####`);
+    expect(l.climbs).toEqual([{ x: 2, z: 1, dir: 3 }]);
+    expect(stairsWay(l, 2, 1)).toBe(3);
+    expect(stairsFoot(l, 2, 1)).toEqual({ x: 3, z: 1 });
+    // Without the line: away from the open side, so the foot is the open tile.
+    const auto = parseLevel(map(['#####', '#..<#', '#####']));
+    expect(stairsWay(auto, 3, 1)).toBe(1);
+    expect(stairsFoot(auto, 3, 1)).toEqual({ x: 2, z: 1 });
+    expect(formatLevel('T', 2, ['#..<#'], [], [], '', l.climbs)).toContain('climb: 3,2 W\n');
+    expect(() => parseLevel(`climb: 3,2 up\nmap:\n#<#`)).toThrow(/climb must look like/);
   });
 
   test('reads and writes the tileset line', () => {

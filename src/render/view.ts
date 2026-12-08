@@ -6,7 +6,7 @@ import { SPRITES } from '../game/content';
 import { TILESET_DATA, TILE_SLOTS, defaultTileset, type TileSlot } from '../data/data';
 import { cellUV } from './atlas';
 import type { GameState } from '../game/game';
-import { DX, DZ, type Dir, type Entity, type Level, isFloor } from '../world/level';
+import { DX, DZ, type Dir, type Entity, type Level, isFloor, stairsWay } from '../world/level';
 
 const EYE = 0.5;
 const FOV = 72;
@@ -14,6 +14,9 @@ const FOG_NEAR = 0.5;
 const FOG_FAR = 5.2;
 /** Floor and ceiling textures repeat once every this many tiles. */
 const TEXTURE_TILES = 3;
+/** Stairs up: this many steps across the tile, each this high, so the top ones go past the ceiling. */
+const STEPS = 6;
+const STEP_RISE = 1.3 / STEPS;
 
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
 
@@ -39,11 +42,6 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 100);
   private world = new THREE.Group();
-  /** Every staircase on the floor; rebuilt with the floor. */
-  private stairs = new THREE.Group();
-  private stairsGeo = new THREE.PlaneGeometry(0.9, 0.9);
-  private stairsDown = new THREE.MeshBasicMaterial({ map: canvasTexture(64, (g, s) => drawStairs(g, s, false)) });
-  private stairsUp = new THREE.MeshBasicMaterial({ map: canvasTexture(64, (g, s) => drawStairs(g, s, true)) });
   private sprites = new Map<number, SpriteData>();
   private aspects = new Map<string, number>();
   private spriteTex = new Map<string, THREE.Texture>();
@@ -70,7 +68,7 @@ export class View {
       this.spriteTex.set(kind, t);
     }
 
-    this.scene.add(this.world, this.stairs);
+    this.scene.add(this.world);
 
     const resize = () => {
       const w = container.clientWidth;
@@ -127,7 +125,8 @@ export class View {
   /**
    * Build the walls, floor and ceiling of a level as one mesh, every face cut from the
    * level's tileset atlas, so the whole floor is drawn in one go. Only wall sides that face
-   * floor are made: the rest can never be seen.
+   * floor are made: the rest can never be seen. Stairs down are a picture on their floor
+   * tile; stairs up are steps filling their tile, rising into a dark hole in the ceiling.
    */
   buildWorld(level: Level, entities: Entity[]) {
     for (const m of this.world.children) (m as THREE.Mesh).geometry.dispose();
@@ -150,12 +149,45 @@ export class View {
     // Floor and ceiling pictures each stretch over 3 × 3 tiles: which third of it a tile shows.
     const third = (n: number) => (((n % TEXTURE_TILES) + TEXTURE_TILES) % TEXTURE_TILES) / TEXTURE_TILES;
     const T = 1 / TEXTURE_TILES;
+    const stairsOn = (x: number, z: number) => entities.find((e) => e.x === x && e.z === z && (e.kind === 'stairs' || e.kind === 'upstairs'))?.kind;
     for (let z = 0; z < level.height; z++) {
       for (let x = 0; x < level.width; x++) {
         if (!isFloor(level, x, z)) continue;
         const [l, r, n, s] = [x - 0.5, x + 0.5, z - 0.5, z + 0.5];
-        quad([[l, 0, s], [r, 0, s], [r, 0, n], [l, 0, n]], 'floor', third(x), third(x) + T, third(-z), third(-z) + T);
-        quad([[r, 1, s], [l, 1, s], [l, 1, n], [r, 1, n]], 'ceiling', third(-x), third(-x) + T, third(-z), third(-z) + T);
+        const stairs = stairsOn(x, z);
+        if (stairs) {
+          // A point on the tile: `a` from the near edge (0) to the far edge (1) the way the
+          // stairs go, `b` across from left (-0.5) to right (0.5), at height y.
+          const way = stairsWay(level, x, z);
+          const fx = DX[way];
+          const fz = DZ[way];
+          const rx = DX[(way + 1) % 4];
+          const rz = DZ[(way + 1) % 4];
+          const at = (a: number, b: number, y: number): P => [x + fx * (a - 0.5) + rx * b, y, z + fz * (a - 0.5) + rz * b];
+          if (stairs === 'stairs') {
+            quad([at(0, -0.5, 0), at(0, 0.5, 0), at(1, 0.5, 0), at(1, -0.5, 0)], 'stairsDown', 0, 1, 0, 1);
+          } else {
+            const side = (dir: number) => isFloor(level, x + DX[dir % 4], z + DZ[dir % 4]);
+            for (let k = 0; k < STEPS; k++) {
+              const a0 = k / STEPS;
+              const a1 = (k + 1) / STEPS;
+              const y0 = k * STEP_RISE;
+              const y1 = y0 + STEP_RISE;
+              quad([at(a0, -0.5, y0), at(a0, 0.5, y0), at(a0, 0.5, y1), at(a0, -0.5, y1)], 'steps', 0, 1, a0, a1); // front
+              quad([at(a0, -0.5, y1), at(a0, 0.5, y1), at(a1, 0.5, y1), at(a1, -0.5, y1)], 'steps', 0, 1, a0, a1); // top
+              // The sides, where the stairs aren't against a wall (up to the ceiling).
+              const h = Math.min(y1, 1);
+              if (side(way + 3)) quad([at(a1, -0.5, 0), at(a0, -0.5, 0), at(a0, -0.5, h), at(a1, -0.5, h)], 'steps', a1, a0, 0, h);
+              if (side(way + 1)) quad([at(a0, 0.5, 0), at(a1, 0.5, 0), at(a1, 0.5, h), at(a0, 0.5, h)], 'steps', a0, a1, 0, h);
+            }
+            // The back, if there is floor behind the stairs.
+            if (side(way)) quad([at(1, 0.5, 0), at(1, -0.5, 0), at(1, -0.5, 1), at(1, 0.5, 1)], 'wall', 0, 1, 0, 1);
+          }
+        } else {
+          quad([[l, 0, s], [r, 0, s], [r, 0, n], [l, 0, n]], 'floor', third(x), third(x) + T, third(-z), third(-z) + T);
+        }
+        // No ceiling over stairs up: they climb into the dark.
+        if (stairs !== 'upstairs') quad([[r, 1, s], [l, 1, s], [l, 1, n], [r, 1, n]], 'ceiling', third(-x), third(-x) + T, third(-z), third(-z) + T);
         for (let d = 0; d < 4; d++) {
           if (isFloor(level, x + DX[d], z + DZ[d])) continue;
           // The wall side seen from this tile, looking its way: "right" is the next way round.
@@ -171,14 +203,6 @@ export class View {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.world.add(new THREE.Mesh(geo, this.atlas(set.atlas)));
-    this.stairs.clear();
-    for (const e of entities) {
-      if (e.kind !== 'stairs' && e.kind !== 'upstairs') continue;
-      const m = new THREE.Mesh(this.stairsGeo, e.kind === 'stairs' ? this.stairsDown : this.stairsUp);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(e.x, 0.005, e.z);
-      this.stairs.add(m);
-    }
   }
 
   // ---------- sprites ----------
@@ -302,33 +326,4 @@ export class View {
 
     this.renderer.render(this.scene, this.camera);
   }
-}
-
-// ---------- drawn textures ----------
-
-function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, size: number) => void): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d')!, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-/** A hatch in the floor: steps going down into the dark, or (up) light steps climbing out. */
-function drawStairs(g: CanvasRenderingContext2D, s: number, up: boolean) {
-  const k = s / 128;
-  g.fillStyle = '#555';
-  g.fillRect(0, 0, s, s);
-  g.fillStyle = up ? '#ddd' : '#000';
-  g.fillRect(14 * k, 14 * k, 100 * k, 100 * k);
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = up ? (i % 2 ? '#777' : '#333') : i % 2 ? '#555' : '#aaa';
-    const w = (100 - (up ? 4 - i : i) * 12) * k;
-    g.fillRect(14 * k, (14 + i * 16) * k, w, 12 * k);
-  }
-  g.strokeStyle = '#fff';
-  g.lineWidth = 4 * k;
-  g.strokeRect(14 * k, 14 * k, 100 * k, 100 * k);
 }

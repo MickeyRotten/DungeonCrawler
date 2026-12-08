@@ -6,7 +6,7 @@
 // new enemy made on the Enemies page is in the palette at once.
 
 import { blockCanvas } from './forms';
-import { BLOCK, blockProblems, blockTiles, defaultTileset, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, thingByChar, turnTiles, type BlockPiece, type Dir, type Exit, type Thing } from './game-data';
+import { BLOCK, blockProblems, blockTiles, defaultTileset, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, stairsFoot, stairsWay, thingByChar, turnTiles, type BlockPiece, type Climb, type Dir, type Exit, type Thing } from './game-data';
 import { PLAYTEST_KEY } from './playtest';
 import { blocks, live, onChange, say, spriteOf, things, unsavedData, saveAllData } from './store';
 
@@ -22,6 +22,8 @@ interface Doc {
   exits: Exit[];
   /** Its tileset's id ('' for none named: the first tileset). */
   tileset: string;
+  /** Which way each staircase up climbs. */
+  climbs: Climb[];
 }
 
 let doc: Doc = blank(8, 6);
@@ -40,6 +42,7 @@ function blank(bw: number, bh: number): Doc {
     rows: Array.from({ length: bh * BLOCK }, () => Array(bw * BLOCK).fill('#')),
     exits: [],
     tileset: '',
+    climbs: [],
   };
 }
 
@@ -52,12 +55,22 @@ function fromText(text: string): Doc {
     Array.from({ length: w }, (_, x) => (x < lvl.width && z < lvl.height && lvl.floor[z * lvl.width + x] ? '.' : '#')),
   );
   for (const e of lvl.entities) rows[e.z][e.x] = things().find((t) => t.kind === e.kind)!.char;
-  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits, tileset: lvl.tileset };
+  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits, tileset: lvl.tileset, climbs: lvl.climbs };
 }
 
 /** A level as file text. Links from tiles that no longer have stairs are dropped. */
 const docText = (d: Doc) =>
-  formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])), d.tileset);
+  formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])), d.tileset,
+    d.climbs.filter((c) => d.rows[c.z]?.[c.x] === STAIRS_UP));
+/** A level being edited, as the game's stairs helpers read it. */
+const asLevel = (d: Doc) => ({ width: d.rows[0].length, height: d.rows.length, floor: d.rows.flat().map((c) => !isWall(c)), climbs: d.climbs });
+/** The way the stairs on a tile go (stairs up: the way they climb). */
+const wayOf = (d: Doc, x: number, z: number) => stairsWay(asLevel(d), x, z);
+/** Sets which way the stairs up on a tile climb; without `dir`, away from an open side. */
+function setClimb(d: Doc, x: number, z: number, dir?: Dir) {
+  const way = dir ?? stairsWay({ ...asLevel(d), climbs: [] }, x, z);
+  d.climbs = [...d.climbs.filter((c) => !(c.x === x && c.z === z)), { x, z, dir: way }];
+}
 const toText = () => docText(doc);
 const STAIRS_DOWN = '>';
 const STAIRS_UP = '<';
@@ -226,13 +239,26 @@ function drawThing(c: CanvasRenderingContext2D, thing: Thing, x: number, y: numb
     c.restore();
     return;
   }
-  if (isExitKind(thing.kind)) {
-    // Three steps: getting shorter going down, longer going up.
+  if (thing.kind === 'stairs') {
+    // Three steps, getting shorter going down.
     c.fillStyle = '#000';
-    for (let i = 0; i < 3; i++) {
-      const n = thing.kind === 'stairs' ? i : 2 - i;
-      c.fillRect(x + size * (0.18 + n * 0.2), y + size * (0.22 + i * 0.2), size * (0.64 - n * 0.2), size * 0.13);
-    }
+    for (let i = 0; i < 3; i++) c.fillRect(x + size * (0.18 + i * 0.2), y + size * (0.22 + i * 0.2), size * (0.64 - i * 0.2), size * 0.13);
+    return;
+  }
+  if (thing.kind === 'upstairs') {
+    // Steps climbing the way the stairs go (`facing`), with an arrow at the top.
+    c.save();
+    c.translate(cx, cy);
+    c.rotate((facing * Math.PI) / 2);
+    c.fillStyle = '#000';
+    for (let i = 0; i < 3; i++) c.fillRect(-size * 0.3, size * (0.3 - i * 0.17), size * 0.6, size * 0.1);
+    c.beginPath();
+    c.moveTo(0, -size * 0.44);
+    c.lineTo(size * 0.2, -size * 0.2);
+    c.lineTo(-size * 0.2, -size * 0.2);
+    c.closePath();
+    c.fill();
+    c.restore();
     return;
   }
   c.fillStyle = '#000';
@@ -252,7 +278,7 @@ function draw() {
       ctx.fillStyle = isWall(ch) ? '#151515' : '#e8e8e8';
       ctx.fillRect(x * ts, z * ts, ts, ts);
       const thing = thingByChar(ch, things());
-      if (thing) drawThing(ctx, thing, x * ts, z * ts, ts, doc.facing);
+      if (thing) drawThing(ctx, thing, x * ts, z * ts, ts, thing.char === STAIRS_UP ? wayOf(doc, x, z) : doc.facing);
     }
   }
   // Tile lines, then heavier block lines.
@@ -316,7 +342,7 @@ function draw() {
       ctx.lineWidth = 2;
       ctx.strokeRect(bx * BLOCK * ts + 1, bz * BLOCK * ts + 1, BLOCK * ts - 2, BLOCK * ts - 2);
     } else {
-      drawThing(ctx, tool.thing, hover.x * ts, hover.z * ts, ts, doc.facing);
+      drawThing(ctx, tool.thing, hover.x * ts, hover.z * ts, ts, tool.thing.char === STAIRS_UP ? stairsWay({ ...asLevel(doc), climbs: [] }, hover.x, hover.z) : doc.facing);
       ctx.globalAlpha = 1;
       ctx.strokeStyle = isWall(doc.rows[hover.z][hover.x]) ? '#ff5b5b' : '#fff';
       ctx.lineWidth = 2;
@@ -377,7 +403,7 @@ function previewThing(thing: Thing): HTMLCanvasElement {
   const g = c.getContext('2d')!;
   g.fillStyle = '#e8e8e8';
   g.fillRect(0, 0, 42, 42);
-  drawThing(g, thing, 1, 1, 40, doc.facing);
+  drawThing(g, thing, 1, 1, 40, thing.char === STAIRS_UP ? 0 : doc.facing);
   return c;
 }
 
@@ -449,6 +475,12 @@ function refresh() {
 }
 
 function turn(by: number) {
+  if (picked && doc.rows[picked.z][picked.x] === STAIRS_UP && tool.kind === 'thing') {
+    remember();
+    setClimb(doc, picked.x, picked.z, ((wayOf(doc, picked.x, picked.z) + by + 4) % 4) as Dir);
+    refresh();
+    return;
+  }
   if (tool.kind !== 'block') return;
   const n = distinctTurns(tool.piece);
   turns = (((turns + by) % n) + n) % n;
@@ -491,6 +523,7 @@ function paint(at: { x: number; z: number }) {
     if (!changedThisStroke) remember();
     changedThisStroke = true;
     placeThing(at.x, at.z, tool.thing);
+    if (tool.thing.char === STAIRS_UP) setClimb(doc, at.x, at.z);
     if (isExitKind(tool.thing.kind)) picked = { x: at.x, z: at.z };
   }
   check();
@@ -760,6 +793,15 @@ function isFirstFloor() {
 /** Links of this level that don't work, in plain words. */
 function linkProblems(): { x: number; z: number; text: string }[] {
   const out: { x: number; z: number; text: string }[] = [];
+  doc.rows.forEach((row, z) =>
+    row.forEach((ch, x) => {
+      if (ch !== STAIRS_UP) return;
+      const foot = stairsFoot(asLevel(doc), x, z);
+      if (doc.rows[foot.z]?.[foot.x] !== '.') {
+        out.push({ x, z, text: `The stairs up at ${x + 1}, ${z + 1} are climbed from ${foot.x + 1}, ${foot.z + 1}, which must be an empty floor tile: you arrive there. Turn the stairs (Stairs box, or R) or clear that tile.` });
+      }
+    }),
+  );
   for (const e of doc.exits) {
     if (!isStairs(doc.rows[e.z]?.[e.x])) continue;
     const here = `The stairs at ${e.x + 1}, ${e.z + 1} lead to ${e.to} at ${e.tx + 1}, ${e.tz + 1}`;
@@ -794,6 +836,26 @@ function stairsPanel() {
     : down
       ? 'They lead out of the dungeon: taking them wins the game.'
       : 'They lead nowhere: the way up is blocked.';
+  $('stairs-climb-row').hidden = down;
+  if (!down) {
+    const way = wayOf(doc, x, z);
+    $('stairs-climb').replaceChildren(
+      ...'NESW'.split('').map((letter, d) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = letter;
+        b.title = ['North (up)', 'East (right)', 'South (down)', 'West (left)'][d];
+        b.setAttribute('aria-pressed', String(way === d));
+        b.onclick = () => {
+          if (way === d) return;
+          remember();
+          setClimb(doc, x, z, d as Dir);
+          refresh();
+        };
+        return b;
+      }),
+    );
+  }
   const floors = $<HTMLSelectElement>('stairs-to');
   const keep = floors.value;
   floors.replaceChildren(...saved.filter((f) => f.file !== file).map((f) => new Option(f.file, f.file)));
@@ -840,6 +902,7 @@ async function linkStairs() {
   if (old && !(old.to === to && old.tx === tx && old.tz === tz)) await dropPartner(old);
   // The other end: stairs the other way, leading back.
   other.rows[tz][tx] = doc.rows[z][x] === STAIRS_DOWN ? STAIRS_UP : STAIRS_DOWN;
+  if (other.rows[tz][tx] === STAIRS_UP && !other.climbs.some((c) => c.x === tx && c.z === tz)) setClimb(other, tx, tz);
   other.exits = other.exits.filter((e) => !(e.x === tx && e.z === tz));
   other.exits.push({ x: tx, z: tz, to: file, tx: x, tz: z });
   try {
