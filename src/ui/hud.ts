@@ -17,7 +17,7 @@ export function renderHud(s: GameState) {
     .slice(0, 5)
     .map((t) => `<li>${escape(t)}</li>`)
     .join('');
-  $('sword').style.opacity = s.attackCd > 0 ? '0.55' : '1';
+  $('sword').style.opacity = s.attackCd > 0 ? '0.7' : '1';
 
   const dlg = $('dlg');
   dlg.classList.toggle('on', s.dialogue.length > 0);

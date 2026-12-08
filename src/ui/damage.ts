@@ -1,4 +1,4 @@
-// Damage numbers that float up from an enemy's head when she is hit, so the player can tell
+// Damage numbers that pop up on an enemy's body when she is hit, so the player can tell
 // a good hit from a poor one at a glance:
 //   glancing (hit her guard)  small and grey
 //   clean (she was stunned)   white, normal size
