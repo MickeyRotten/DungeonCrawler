@@ -8,7 +8,8 @@
 //   #@V.....#
 //   ...
 //
-// Characters: # wall, . floor, @ player start, > stairs, G goblin, S slime, C chest, V Varena.
+// Characters: # wall, . floor, and one letter for each thing in THINGS (src/world/catalog.ts):
+// @ player start, > stairs, G goblin, S slime, C chest, V Varena.
 // Every map line must be the same length. Anything outside the map counts as wall.
 //
 // Real levels are drawn in 3 × 3 blocks (see blockErrors), which keeps them easy to build
@@ -21,7 +22,8 @@ export type Dir = 0 | 1 | 2 | 3; // N E S W
 export const DX = [0, 1, 0, -1] as const;
 export const DZ = [-1, 0, 1, 0] as const;
 
-export type EntityKind = 'player' | 'stairs' | 'goblin' | 'slime' | 'chest' | 'varena';
+import { thingByChar, type EntityKind } from './catalog';
+export type { EntityKind } from './catalog';
 
 export interface Entity {
   id: number;
@@ -40,16 +42,10 @@ export interface Level {
   floor: boolean[];
   /** Everything that starts on the map, the player and the stairs included. */
   entities: Entity[];
+  /** The file's note lines (starting with ;), kept so the editor can write them back. */
+  notes: string[];
 }
 
-const ENTITY_CHARS: Record<string, EntityKind> = {
-  '@': 'player',
-  '>': 'stairs',
-  G: 'goblin',
-  S: 'slime',
-  C: 'chest',
-  V: 'varena',
-};
 const DIR_LETTERS = 'NESW';
 
 /** True if the tile is floor. Anything outside the map is wall. */
@@ -62,8 +58,10 @@ export function parseLevel(text: string): Level {
   let facing: Dir = 2;
   let inMap = false;
   const rows: string[] = [];
+  const notes: string[] = [];
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const line = raw.trimEnd();
+    if (line.startsWith(';')) notes.push(line.slice(1).trim());
     if (line === '' || line.startsWith(';')) continue;
     const kv = inMap ? null : /^(\w+):\s*(.*)$/.exec(line);
     if (kv) {
@@ -90,18 +88,23 @@ export function parseLevel(text: string): Level {
   const entities: Entity[] = [];
   rows.forEach((row, z) => {
     [...row].forEach((ch, x) => {
-      if (ch !== '#' && ch !== '.' && !(ch in ENTITY_CHARS)) {
+      const thing = thingByChar(ch);
+      if (ch !== '#' && ch !== '.' && !thing) {
         throw new Error(`map line ${z + 1}: unknown character "${ch}"`);
       }
       floor.push(ch !== '#');
-      const kind = ENTITY_CHARS[ch];
-      if (kind) entities.push({ id: entities.length, kind, x, z });
+      if (thing) entities.push({ id: entities.length, kind: thing.kind, x, z });
     });
   });
   for (const kind of ['player', 'stairs'] as const) {
     if (entities.filter((e) => e.kind === kind).length !== 1) throw new Error(`level needs exactly one ${kind}`);
   }
-  return { name, facing, width, height: rows.length, floor, entities };
+  return { name, facing, width, height: rows.length, floor, entities, notes };
+}
+
+/** Writes a level back as text, in the same form parseLevel reads. `rows` are the map lines. */
+export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = []): string {
+  return [`name: ${name}`, `facing: ${DIR_LETTERS[facing]}`, ...notes.map((n) => `; ${n}`), 'map:', ...rows].join('\n') + '\n';
 }
 
 /**
@@ -118,9 +121,20 @@ export function parseLevel(text: string): Level {
  * Entities (@ > G S C V) count as floor.
  */
 export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>): string[] {
-  const errors: string[] = [];
+  return blockProblems(level).map((p) => p.text);
+}
+
+/** A problem blockErrors reports, with the block it is about (bx -1 when it is the whole map). */
+export interface BlockProblem {
+  bx: number;
+  bz: number;
+  text: string;
+}
+
+export function blockProblems(level: Pick<Level, 'width' | 'height' | 'floor'>): BlockProblem[] {
+  const problems: BlockProblem[] = [];
   if (level.width % BLOCK || level.height % BLOCK) {
-    return [`the map must be a whole number of 3 × 3 blocks (it is ${level.width} × ${level.height} tiles)`];
+    return [{ bx: -1, bz: -1, text: `the map must be a whole number of 3 × 3 blocks (it is ${level.width} × ${level.height} tiles)` }];
   }
   const bw = level.width / BLOCK;
   const bh = level.height / BLOCK;
@@ -141,10 +155,10 @@ export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>): s
       else if (!at(bx, bz, 1, 1)) kind = 'bad';
       else kind = 'corridor';
       if (kind === 'bad') {
-        errors.push(`${where(bx, bz)}: needs wall corners and a floor centre (or all floor for a room)`);
+        problems.push({ bx, bz, text: `${where(bx, bz)}: needs wall corners and a floor centre (or all floor for a room)` });
       }
       if (kind === 'room' && (bx === 0 || bz === 0 || bx === bw - 1 || bz === bh - 1)) {
-        errors.push(`${where(bx, bz)}: a room can't be on the edge of the map`);
+        problems.push({ bx, bz, text: `${where(bx, bz)}: a room can't be on the edge of the map` });
       }
       kinds[bz].push(kind);
     }
@@ -158,18 +172,18 @@ export function blockErrors(level: Pick<Level, 'width' | 'height' | 'floor'>): s
         const nz = bz + DZ[d];
         const side = ['north', 'east', 'south', 'west'][d];
         if (nx < 0 || nz < 0 || nx >= bw || nz >= bh) {
-          errors.push(`${where(bx, bz)}: its ${side} side opens off the map`);
+          problems.push({ bx, bz, text: `${where(bx, bz)}: its ${side} side opens off the map` });
           continue;
         }
         const k = kinds[nz][nx];
         if (k === 'room' || k === 'bad') continue;
         if (k === 'solid' || !at(nx, nz, 1 - DX[d], 1 - DZ[d])) {
-          errors.push(`${where(bx, bz)}: its ${side} side runs into a wall (open the facing side of ${where(nx, nz)}, or close this one)`);
+          problems.push({ bx, bz, text: `${where(bx, bz)}: its ${side} side runs into a wall (open the facing side of ${where(nx, nz)}, or close this one)` });
         }
       }
     }
   }
-  return errors;
+  return problems;
 }
 
 /**

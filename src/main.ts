@@ -7,7 +7,12 @@ import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
 import { blockedPrompt, flash, kick, pop, raiseShield, renderHint, renderHud, showEnd, swing } from './ui/hud';
-import levelText from './levels/01-first-descent.txt?raw';
+import firstLevel from './levels/01-first-descent.txt?raw';
+import { PLAYTEST_KEY } from './editor/playtest';
+
+// The level editor's Play button opens the game with ?play=editor to try its level.
+const playtest = import.meta.env.DEV && new URLSearchParams(location.search).get('play') === 'editor';
+const levelText = (playtest && localStorage.getItem(PLAYTEST_KEY)) || firstLevel;
 
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
 let queued: string | null = null;

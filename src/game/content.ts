@@ -2,8 +2,6 @@
 
 import type { EntityKind } from '../world/level';
 
-export type EnemyKind = 'goblin' | 'slime';
-
 export interface EnemyDef {
   name: string;
   /** The enemy's health: at 0 she loses her nerve and runs. */
@@ -25,7 +23,8 @@ export interface EnemyDef {
   death: string;
 }
 
-export const ENEMIES: Record<EnemyKind, EnemyDef> = {
+/** Stats for every enemy. Each key is a kind from THINGS (src/world/catalog.ts). */
+export const ENEMIES = {
   goblin: {
     name: 'Goblin',
     morale: 8,
@@ -56,10 +55,12 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     ],
     death: 'The slime bursts with a wet splat and seeps into the cracks.',
   },
-};
+} satisfies Partial<Record<EntityKind, EnemyDef>>;
+
+export type EnemyKind = keyof typeof ENEMIES;
 
 export function isEnemy(kind: EntityKind): kind is EnemyKind {
-  return kind === 'goblin' || kind === 'slime';
+  return Object.hasOwn(ENEMIES, kind);
 }
 
 /** Sprite image and height in tiles for each kind that is drawn as a paper doll. */

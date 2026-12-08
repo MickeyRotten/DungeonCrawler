@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Level editor · Monochrome Crawler</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/editor/editor.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Level editor</h1>
+      <label>Open
+        <select id="open" aria-label="Open a level"></select>
+      </label>
+      <button id="new" type="button">New</button>
+      <button id="fromdisk" type="button">Open file…</button>
+      <input id="diskfile" type="file" accept=".txt,text/plain" hidden />
+      <span class="grow"></span>
+      <label>File <input id="file" size="22" spellcheck="false" /></label>
+      <button id="save" type="button" class="main">Save</button>
+      <button id="download" type="button">Download</button>
+      <button id="play" type="button" class="main">Play</button>
+    </header>
+
+    <aside class="side">
+      <section>
+        <h2>Level</h2>
+        <label class="row">Name <input id="name" spellcheck="false" /></label>
+        <div class="row">Size
+          <input id="bw" type="number" min="1" max="40" aria-label="Blocks across" /> ×
+          <input id="bh" type="number" min="1" max="40" aria-label="Blocks down" /> blocks
+        </div>
+        <div class="row">Player faces <span class="seg" id="facing"></span></div>
+      </section>
+      <section>
+        <h2>Blocks <span class="sm">R turns · Shift+R back</span></h2>
+        <div class="palette" id="blocks"></div>
+        <button id="turn" type="button" class="wide">Turn ↻</button>
+      </section>
+      <section>
+        <h2>Things</h2>
+        <div class="palette" id="things"></div>
+      </section>
+    </aside>
+
+    <main class="stage" id="stage">
+      <canvas id="map" aria-label="The level map"></canvas>
+    </main>
+
+    <footer class="foot">
+      <div id="status" class="status"></div>
+      <div class="help">Click or drag to place · Right-click: take a thing away, or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
+      <ul id="problems" class="problems" aria-live="polite"></ul>
+    </footer>
+
+    <script type="module" src="/src/editor/editor.ts"></script>
+  </body>
+</html>

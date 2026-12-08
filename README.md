@@ -12,7 +12,9 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 ## What is here so far
 
 - `src/main.ts` – starts the game and connects the pieces below.
-- `src/world/level.ts` – the tile map: reads level files and works out walking distances.
+- `src/world/catalog.ts` – the one list of blocks and things (player start, stairs, Varena, chests, enemies) levels are built from. The game and the level editor both read it, so a new piece is added here once. A new enemy also needs her stats in `ENEMIES` and her picture in `SPRITES` (`src/game/content.ts`).
+- `src/world/level.ts` – the tile map: reads and writes level files and works out walking distances.
+- `editor.html`, `src/editor/` – the level editor (see below). It only runs with the dev server and isn't part of the built game.
 - `src/game/` – game rules (walking, fighting, enemy AI, what you have seen) and all text and numbers (`content.ts`).
 - `src/render/view.ts` – the three.js view: corridors and paper-doll sprites.
 - `src/ui/hud.ts` – morale, message log, dialogue, the map, pop-up words and end screen.
@@ -33,6 +35,20 @@ npm run dev
 ```
 
 Starts the game at http://localhost:5173.
+
+```bash
+npm run editor
+```
+
+Starts the same dev server and opens the level editor (http://localhost:5173/editor.html):
+
+- **Open** a level from `src/levels/`, start a **New** one, or open a level file from anywhere on your computer.
+- Set the level's name, its size in 3 × 3 blocks and the way the player starts facing.
+- Pick a block and click or drag on the map to place it. R (or the Turn button) turns it; Shift+R turns it back. Right-click a placed block to turn it where it is.
+- Pick a thing and click a floor tile to place it. The player start, stairs and Varena can only be in one place, so placing one moves it. Right-click a thing to take it away.
+- Problems (a corridor running into a wall, no player start or stairs) are listed at the bottom and framed in red on the map; click one to find it.
+- **Save** writes the file into `src/levels/`. **Download** saves a copy anywhere. **Play** opens the game in a new tab with the level as it is now, saved or not.
+- Ctrl+Z undoes, Ctrl+Y (or Ctrl+Shift+Z) redoes, Ctrl+S saves.
 
 ```bash
 npm run build
