@@ -20,9 +20,9 @@ const game: Game = new Game(parseLevel(levelText), {
     view.moveTo(p.x, p.z, game.s.yaw, 165, { d, amt });
   },
   swung: swing,
-  enemyStruck: (id, countered) => {
-    view.strike(id);
-    if (countered) pop('Counter!');
+  enemyStruck: (id, how) => {
+    view.strike(id, how === 'glancing' ? 0.35 : 1);
+    if (how === 'counter') pop('Counter!');
   },
   blockRaised: (good) => raiseShield(good),
   dodged: () => pop('Dodge!'),

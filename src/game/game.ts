@@ -61,7 +61,8 @@ export interface Feedback {
   moved?(): void;
   bumped?(dir: Dir, amount: number): void;
   swung?(): void;
-  enemyStruck?(id: number, countered: boolean): void;
+  /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
+  enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing'): void;
   /** A blow landed. If it was blocked, saved is how much damage the shield stopped. */
   enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean, saved: number): void;
   /** Space was pressed: good says whether it caught an attack window. */
@@ -280,13 +281,22 @@ export class Game {
     }
     const def = ENEMIES[e.kind];
     const actor = this.s.actors.get(e.id)!;
-    const countered = this.s.counter > 0;
-    const dmg = rnd(...PLAYER.damage) * (countered ? 2 : 1);
-    this.s.counter = 0;
-    this.s.counterTarget = null;
+    // Enemies are on guard: only a counter (right after blocking her) or a stun gets through.
+    const how = this.s.counter > 0 && this.s.counterTarget === e.id ? 'counter' : actor.stun > 0 ? 'clean' : 'glancing';
+    const dmg =
+      how === 'counter' ? rnd(...PLAYER.damage) * 2 : how === 'clean' ? rnd(...PLAYER.damage) : PLAYER.glancingDamage;
+    if (how === 'counter') {
+      this.s.counter = 0;
+      this.s.counterTarget = null;
+    }
     actor.morale -= dmg;
-    this.fb.enemyStruck?.(e.id, countered);
-    const msg = countered ? TEXT.counterHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
+    this.fb.enemyStruck?.(e.id, how);
+    const msg =
+      how === 'counter'
+        ? TEXT.counterHit(def.name, dmg)
+        : how === 'clean'
+          ? TEXT.playerHit(def.name, dmg)
+          : TEXT.glancing(def.name, dmg);
     this.say(actor.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
   }
 

@@ -69,8 +69,11 @@ export const SPRITES: Partial<Record<EntityKind, { img: string; height: number }
 
 export const PLAYER = {
   morale: 20,
+  /** A clean hit on an open enemy (stunned). A counter right after a good block deals double. */
   damage: [2, 4] as [number, number],
-  attackCooldown: 0.55,
+  /** A hit on an enemy's guard (not just blocked, not stunned) only glances off. */
+  glancingDamage: 1,
+  attackCooldown: 0.9,
   /** Share of an attack's damage the shield stops on a good block. */
   shield: 0.6,
   /** Seconds after a good block in which an attack deals double damage, or Space shield-bashes. */
@@ -99,8 +102,8 @@ export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
   "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
-  'When one of them winds up a swing, a bar fills over her head. See the striped end? That is your moment.',
-  'Press Space right then and your shield takes most of it. Then hit back quick with F for double, or Space again to shove her into a wall.',
+  "Swing at them while they're on guard and you'll barely scratch them. When one winds up a swing, a bar fills over her head. See the striped end? That is your moment.",
+  "Press Space right then and your shield takes most of it, and she's wide open. Hit back quick with F for double, or Space again to shove her into a wall.",
   'Or step away in that same moment and she swings at nothing. Step away too early and she whacks you in the back.',
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
@@ -113,6 +116,8 @@ export const TEXT = {
   pressF: '(Press F to attack, Space to block.)',
   chest: (n: number) => `You open the chest: a flask of liquid courage! (+${n} morale)`,
   playerHit: (name: string, n: number) => `You hit the ${name.toLowerCase()} for ${n}.`,
+  glancing: (name: string, n: number) =>
+    `Your blade glances off the ${name.toLowerCase()}'s guard (${n}). Block her swing to open her up.`,
   counterHit: (name: string, n: number) => `Counter! You catch the ${name.toLowerCase()} off guard for ${n}.`,
   enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} lunges and hits you for ${n}.`,
   blocked: (name: string, n: number) =>
