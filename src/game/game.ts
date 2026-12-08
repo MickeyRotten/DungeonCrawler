@@ -10,10 +10,10 @@ export interface Actor {
   cd: number | null;
   /** Seconds into the current attack, or null when not charging. The attack bar is charge / attackTime. */
   charge: number | null;
-  /** The player blocked this attack in its window; it lands softened. */
-  blocked: boolean;
-  /** Seconds left stunned after a shield bash into a wall: she can't move or attack. */
+  /** Seconds left stunned after a kick into a wall: she can't move or attack. */
   stun: number;
+  /** Where this attack's perfect block window starts, as a share of the bar. */
+  win: number;
 }
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
@@ -21,11 +21,19 @@ export function chargeOf(a: Actor, attackTime: number): number | null {
   return a.charge === null ? null : Math.min(1, a.charge / attackTime);
 }
 
-/** True while the bar is inside its block / safe dodge window. */
+/** True while the bar is inside its perfect block / safe dodge window. */
 export function inWindow(a: Actor, attackTime: number, window: number): boolean {
   const c = chargeOf(a, attackTime);
-  return c !== null && c >= 1 - window;
+  return c !== null && c >= a.win && c <= a.win + window;
 }
+
+/** Pick where a new attack's window sits: anywhere, but never in the first part of the bar. */
+export function rollWindow(window: number): number {
+  return AI.windowEarliest + Math.random() * Math.max(0, 1 - window - AI.windowEarliest);
+}
+
+/** How a blow met the player: full in the face, on a held shield, or on a perfect block. */
+export type Guard = 'hit' | 'guard' | 'perfect';
 
 export type Mode = 'walk' | 'map';
 
@@ -41,11 +49,13 @@ export interface GameState {
   morale: number;
   maxMorale: number;
   attackCd: number;
-  /** Seconds the shield stays stuck after a badly timed block. */
-  blockLock: number;
-  /** Seconds left in which an attack counts double, or Space bashes, after a good block. */
+  /** Space is held: the shield is up. Blows land softened and the sword can't swing. */
+  guard: boolean;
+  /** Seconds since Space was last pressed (for the no-mashing rule). */
+  sinceTap: number;
+  /** Seconds left in which an attack counts double, or Space kicks, after a perfect block. */
   counter: number;
-  /** The enemy whose blow was blocked: the one a shield bash hits. */
+  /** The enemy whose blow was blocked: the one a kick hits. */
   counterTarget: number | null;
   actors: Map<number, Actor>;
   log: string[];
@@ -63,12 +73,12 @@ export interface Feedback {
   swung?(): void;
   /** The player hit an enemy: a counter (after a block), a clean hit (she was stunned), or a glancing blow off her guard. */
   enemyStruck?(id: number, how: 'counter' | 'clean' | 'glancing', damage: number): void;
-  /** A blow landed. If it was blocked, saved is how much damage the shield stopped. */
-  enemyAttacked?(id: number, dx: number, dz: number, blocked: boolean, saved: number): void;
-  /** Space was pressed: good says whether it caught an attack window. */
-  blockRaised?(good: boolean): void;
+  /** A blow landed: in full, on a held shield, or on a perfect block. saved is how much the shield stopped. */
+  enemyAttacked?(id: number, dx: number, dz: number, how: Guard, saved: number): void;
+  /** Space was pressed in an attack's window: a perfect block. */
+  perfectBlock?(): void;
   dodged?(): void;
-  /** A shield bash pushed an enemy back, or slammed her into something and stunned her. */
+  /** A kick pushed an enemy back, or slammed her into something and stunned her. */
   bashed?(id: number, slammed: boolean, damage: number): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
@@ -98,7 +108,7 @@ export class Game {
     const entities = this.level.entities.map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, blocked: false, stun: 0 });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1 });
     }
     this.s = {
       level: this.level,
@@ -109,7 +119,8 @@ export class Game {
       morale: PLAYER.morale,
       maxMorale: PLAYER.morale,
       attackCd: 0,
-      blockLock: 0,
+      guard: false,
+      sinceTap: 99,
       counter: 0,
       counterTarget: null,
       actors,
@@ -207,14 +218,13 @@ export class Game {
       if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
       const safe = inWindow(a, def.attackTime, def.blockWindow);
       a.charge = null;
-      a.blocked = false;
       a.cd = def.recover;
       if (safe) {
         this.say(TEXT.dodged(def.name));
         this.fb.dodged?.();
       } else {
         this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, false, 0);
+        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, 'hit', 0);
         this.say(TEXT.opportunity(def.name, def.damage));
         if (this.s.morale <= 0) {
           this.s.morale = 0;
@@ -269,6 +279,10 @@ export class Game {
 
   attack() {
     if (this.paused || this.s.attackCd > 0) return;
+    if (this.s.guard) {
+      this.say(TEXT.guarding);
+      return;
+    }
     this.s.attackCd = PLAYER.attackCooldown;
     const p = this.player;
     const d = this.s.facing;
@@ -309,28 +323,36 @@ export class Game {
   }
 
   /**
-   * Space. Inside an attack's block window it blocks. Right after a good block (the same
-   * 2 s as the counter) it shield-bashes the enemy who was blocked. Otherwise the shield
-   * comes up too early and sticks for a moment.
+   * Space pressed. The shield comes up and stays up while Space is held (see release):
+   * blows land softened and the sword can't swing.
+   * A fresh tap inside an attack's window is a perfect block: the blow lands on the
+   * shield at once, mostly stopped, and the counter opens. A tap right after a perfect
+   * block (the same 2 s as the counter) kicks back the enemy who was blocked.
    */
   block() {
-    if (this.paused || this.s.blockLock > 0) return;
+    if (this.paused) return;
+    const fresh = this.s.sinceTap >= PLAYER.retap;
+    this.s.sinceTap = 0;
+    this.s.guard = true;
     const near = this.adjacentEnemies();
-    const caught = near.filter(({ a, def }) => !a.blocked && inWindow(a, def.attackTime, def.blockWindow));
-    for (const { a } of caught) a.blocked = true;
+    const caught = near.filter(({ a, def }) => inWindow(a, def.attackTime, def.blockWindow));
     if (caught.length > 0) {
-      this.fb.blockRaised?.(true);
+      if (fresh) {
+        this.fb.perfectBlock?.();
+        for (const { e, a } of caught) if (this.land(e, a, 'perfect')) return;
+      }
       this.fb.hudChanged?.();
       return;
     }
     const target = this.s.counter > 0 ? near.find(({ e }) => e.id === this.s.counterTarget) : undefined;
-    if (target) {
-      this.bash(target.e, target.a);
-      return;
-    }
-    this.s.blockLock = PLAYER.fumble;
-    this.say(TEXT.fumble);
-    this.fb.blockRaised?.(false);
+    if (target) this.bash(target.e, target.a);
+    this.fb.hudChanged?.();
+  }
+
+  /** Space let go: the shield comes down. */
+  release() {
+    if (!this.s.guard) return;
+    this.s.guard = false;
     this.fb.hudChanged?.();
   }
 
@@ -345,7 +367,6 @@ export class Game {
     this.s.counter = 0;
     this.s.counterTarget = null;
     a.charge = null;
-    a.blocked = false;
     const d = ([0, 1, 2, 3] as Dir[]).find((i) => DX[i] === dx && DZ[i] === dz)!;
     this.fb.bumped?.(d, 0.2);
     const st = this.stairs();
@@ -368,6 +389,33 @@ export class Game {
     this.fb.hudChanged?.();
   }
 
+  /**
+   * An enemy's blow lands on the player now: in full, softened by a held shield, or mostly
+   * stopped by a perfect block (which opens the counter on her). Returns true if it broke
+   * the player's nerve.
+   */
+  private land(e: Entity, a: Actor, how: Guard) {
+    const p = this.player;
+    const def = ENEMIES[e.kind as keyof typeof ENEMIES];
+    a.charge = null;
+    a.cd = def.recover * jitter();
+    const stop = how === 'perfect' ? PLAYER.perfectShield : how === 'guard' ? PLAYER.guardShield : 0;
+    const dmg = Math.round(def.damage * (1 - stop));
+    this.s.morale -= dmg;
+    if (how === 'perfect') {
+      this.s.counter = PLAYER.counterTime;
+      this.s.counterTarget = e.id;
+    }
+    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, how, def.damage - dmg);
+    this.say(
+      how === 'perfect' ? TEXT.perfect(def.name, dmg) : how === 'guard' ? TEXT.guarded(def.name, dmg) : TEXT.enemyHit(def.name, dmg),
+    );
+    if (this.s.morale > 0) return false;
+    this.s.morale = 0;
+    this.finish(false);
+    return true;
+  }
+
   /** Enemies on the four tiles around the player. */
   adjacentEnemies() {
     const p = this.player;
@@ -383,7 +431,7 @@ export class Game {
 
   tick(dt: number) {
     this.s.attackCd = Math.max(0, this.s.attackCd - dt);
-    this.s.blockLock = Math.max(0, this.s.blockLock - dt);
+    this.s.sinceTap += dt;
     this.s.counter = Math.max(0, this.s.counter - dt);
     if (this.paused) return;
     const p = this.player;
@@ -400,24 +448,12 @@ export class Game {
       if (a.charge !== null) {
         a.charge += dt;
         if (a.charge < def.attackTime) continue;
-        const blocked = a.blocked;
-        a.charge = null;
-        a.blocked = false;
-        a.cd = def.recover * jitter();
-        if (dist !== 1) continue;
-        const dmg = blocked ? Math.round(def.damage * (1 - PLAYER.shield)) : def.damage;
-        this.s.morale -= dmg;
-        if (blocked) {
-          this.s.counter = PLAYER.counterTime;
-          this.s.counterTarget = e.id;
+        if (dist !== 1) {
+          a.charge = null;
+          a.cd = def.recover * jitter();
+          continue;
         }
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, blocked, def.damage - dmg);
-        this.say(blocked ? TEXT.blocked(def.name, dmg) : TEXT.enemyHit(def.name, dmg));
-        if (this.s.morale <= 0) {
-          this.s.morale = 0;
-          this.finish(false);
-          return;
-        }
+        if (this.land(e, a, this.s.guard ? 'guard' : 'hit')) return;
         continue;
       }
 
@@ -433,6 +469,7 @@ export class Game {
       if (a.cd > 0) continue;
       if (dist === 1) {
         a.charge = 0;
+        a.win = rollWindow(def.blockWindow);
         changed = true;
         continue;
       }
