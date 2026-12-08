@@ -20,6 +20,9 @@ export interface Actor {
   stun: number;
   /** Stagger pips filled: one per parry. When all her pips are full she is staggered. */
   stagger: number;
+  /** The tile her current blow is aimed at: where the player stood when she began winding up. */
+  aimX: number;
+  aimZ: number;
   /** Seconds left staggered: she can't attack or move, hits on her deal triple, and a kick sends her flying. */
   staggered: number;
   /**
@@ -30,7 +33,7 @@ export interface Actor {
 }
 
 /** A fresh enemy, as she is before the fight. */
-export const newActor = (morale: number): Actor => ({ morale, cd: null, charge: null, stun: 0, stagger: 0, staggered: 0, alert: 0 });
+export const newActor = (morale: number): Actor => ({ morale, cd: null, charge: null, stun: 0, stagger: 0, staggered: 0, alert: 0, aimX: -1, aimZ: -1 });
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not winding up. It fills at a steady speed. */
 export function chargeOf(a: Actor, attackTime: number): number | null {
@@ -343,32 +346,11 @@ export class Game {
       else this.say(TEXT.stairsSide);
       return;
     }
-    // Stepping away from an enemy mid-attack: inside her window it is a clean dodge;
-    // any earlier and she gets a free hit as the player turns away (attack of opportunity).
-    const charging = this.adjacentEnemies().filter(({ a }) => a.charge !== null);
+    // Stepping away never hurts: an enemy's blow lands on the tile she aimed at, and
+    // misses if the player has left it (see tick).
     p.x = nx;
     p.z = nz;
     this.reveal();
-    for (const { e, a, def } of charging) {
-      if (Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1) continue;
-      const safe = inWindow(a, def.attackTime, def.parryWindow);
-      a.charge = null;
-      a.cd = pauseOf(def);
-      if (safe) {
-        this.say(TEXT.dodged(def.name));
-        this.fb.dodged?.();
-      } else {
-        this.s.morale -= def.damage;
-        this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, def.damage);
-        this.say(TEXT.opportunity(def.name, def.damage));
-        if (this.s.morale <= 0) {
-          this.s.morale = 0;
-          this.fb.moved?.();
-          this.finish(false);
-          return;
-        }
-      }
-    }
     this.fb.moved?.();
     this.fb.hudChanged?.();
     const st = this.exitAt(p.x, p.z);
@@ -657,9 +639,12 @@ export class Game {
       if (a.charge !== null) {
         a.charge += dt;
         if (a.charge < def.attackTime) continue;
-        if (dist !== 1) {
+        // The blow lands on the tile she aimed at; if the player has left it, she misses.
+        if (p.x !== a.aimX || p.z !== a.aimZ) {
           a.charge = null;
           a.cd = pauseOf(def);
+          this.say(TEXT.dodged(def.name));
+          this.fb.dodged?.();
           continue;
         }
         if (this.land(e, a)) return;
@@ -678,6 +663,8 @@ export class Game {
       if (a.cd > 0) continue;
       if (dist === 1) {
         a.charge = 0;
+        a.aimX = p.x;
+        a.aimZ = p.z;
         changed = true;
         continue;
       }
