@@ -19,7 +19,7 @@ const WIN = 0.6;
 function duel(feedback = {}) {
   const g = new Game(level, feedback);
   const v = g.s.entities.find((e) => e.kind === 'goblin')!;
-  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0, win: WIN });
+  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0, win: WIN, alert: 0 });
   return { g, actor: g.s.actors.get(v.id)!, goblin: v };
 }
 /** Run the clock in small steps. */

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { AI } from '../src/game/content';
 import { Game } from '../src/game/game';
 import { parseLevel } from '../src/world/level';
 
@@ -46,8 +47,35 @@ describe('game', () => {
     const l = parseLevel(`name: Bend\nmap:\n#####\n#@#S#\n#.#.#\n#...#\n##>##`);
     const g = new Game(l);
     const s = g.s.entities.find((e) => e.kind === 'slime')!;
-    for (let t = 0; t < 20 && Math.abs(s.x - 1) + Math.abs(s.z - 1) > 1; t += 0.05) g.tick(0.05);
-    expect(Math.abs(s.x - 1) + Math.abs(s.z - 1)).toBe(1);
+    const a = g.s.actors.get(s.id)!;
+    // She hasn't seen the player (a wall is in the way), so she stays put.
+    for (let t = 0; t < 5; t += 0.05) g.tick(0.05);
+    expect(s).toMatchObject({ x: 3, z: 1 });
+    // Once she has, she follows around the bend, keeping the player in mind for a while.
+    a.alert = AI.giveUp;
+    for (let t = 0; t < AI.giveUp - 0.1; t += 0.05) g.tick(0.05);
+    expect(s).not.toMatchObject({ x: 3, z: 1 });
+  });
+
+  test('an enemy who loses sight of the player gives up the chase after a few seconds', () => {
+    const l = parseLevel(`name: Bend\nmap:\n#####\n#@#S#\n#.#.#\n#...#\n##>##`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    const a = g.s.actors.get(s.id)!;
+    a.alert = AI.giveUp;
+    for (let t = 0; t < AI.giveUp + 0.1; t += 0.05) g.tick(0.05);
+    expect(a.alert).toBe(0);
+    const spot = { x: s.x, z: s.z };
+    for (let t = 0; t < 5; t += 0.05) g.tick(0.05);
+    expect(s).toMatchObject(spot); // she has given up and stays where she is
+  });
+
+  test('an enemy who sees the player down a corridor comes for her', () => {
+    const l = parseLevel(`name: Line\nmap:\n#######\n#@...S#\n#>#####`);
+    const g = new Game(l);
+    const s = g.s.entities.find((e) => e.kind === 'slime')!;
+    for (let t = 0; t < 10 && s.x > 2; t += 0.05) g.tick(0.05);
+    expect(s.x).toBe(2);
   });
 });
 

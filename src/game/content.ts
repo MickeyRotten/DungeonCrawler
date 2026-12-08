@@ -92,10 +92,14 @@ export const PLAYER = {
 };
 
 export const AI = {
-  /** Enemies chase the player when within this many steps of walking (around corners, not through walls). */
-  chaseRange: 6,
-  /** How many tiles down a corridor the player sees, and so maps. Matches the fog. */
+  /**
+   * How many tiles down a corridor the player sees, and so maps. Matches the fog.
+   * Enemies see the same distance: an enemy starts chasing when the player is in a straight,
+   * open line from her within this many tiles.
+   */
   sightRange: 5,
+  /** Seconds an enemy keeps chasing after losing sight of the player before she gives up. */
+  giveUp: 3,
   /** Seconds an enemy waits after stepping next to the player before charging. */
   firstAttackDelay: 0.35,
   idleRecheck: 0.5,

@@ -14,6 +14,11 @@ export interface Actor {
   stun: number;
   /** Where this attack's perfect block window starts, as a share of the bar. */
   win: number;
+  /**
+   * Seconds she keeps chasing: reset to AI.giveUp whenever she sees the player, counting
+   * down while she can't. At 0 she has given up (or never noticed the player).
+   */
+  alert: number;
 }
 
 /** How full an enemy's attack bar is, 0 to 1, or null when she is not charging. */
@@ -124,7 +129,7 @@ export class Game {
     const entities = this.level.entities.map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1 });
+      if (isEnemy(e.kind)) actors.set(e.id, { morale: ENEMIES[e.kind].morale, cd: null, charge: null, stun: 0, win: 1, alert: 0 });
     }
     this.s = {
       level: this.level,
@@ -432,6 +437,17 @@ export class Game {
     return true;
   }
 
+  /** An enemy sees the player along a straight, open line of tiles within sight range. */
+  private sees(e: Entity, p: Entity) {
+    if (e.x !== p.x && e.z !== p.z) return false;
+    const n = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
+    if (n > AI.sightRange) return false;
+    const sx = Math.sign(p.x - e.x);
+    const sz = Math.sign(p.z - e.z);
+    for (let k = 1; k < n; k++) if (!isFloor(this.level, e.x + sx * k, e.z + sz * k)) return false;
+    return true;
+  }
+
   /** Enemies on the four tiles around the player. */
   adjacentEnemies() {
     const p = this.player;
@@ -459,6 +475,7 @@ export class Game {
       const def = ENEMIES[e.kind];
       const a = this.s.actors.get(e.id)!;
       const dist = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
+      a.alert = this.sees(e, p) ? AI.giveUp : Math.max(0, a.alert - dt);
 
       // Charging: the bar fills, then the blow lands on whoever is still next to her.
       if (a.charge !== null) {
@@ -489,12 +506,12 @@ export class Game {
         changed = true;
         continue;
       }
-      // Chase along the maze's corridors: step to whichever neighbouring tile is one
-      // step closer to the player by walking distance.
+      // Chase along the maze's corridors while she still has the player in mind: step to
+      // whichever neighbouring tile is one step closer to the player by walking distance.
       toPlayer ??= distances(this.level, p.x, p.z);
       const w = this.level.width;
       const walk = toPlayer[e.z * w + e.x];
-      if (walk > 0 && walk <= AI.chaseRange) {
+      if (walk > 0 && a.alert > 0) {
         const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
         for (const d of order) {
           const nx = e.x + DX[d];
