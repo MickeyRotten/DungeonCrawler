@@ -219,6 +219,29 @@ describe('combat', () => {
     expect(dealt).toBeLessThanOrEqual(PLAYER.damage[1]);
   });
 
+  test('a defeated enemy is gone at once: her attack never lands', () => {
+    const { g, actor, goblin } = duel();
+    actor.morale = 1;
+    run(g, insideWindow); // her bar is well on its way
+    g.attack();
+    expect(g.s.entities).not.toContain(goblin);
+    run(g, G.attackTime * 2);
+    expect(g.s.morale).toBe(PLAYER.morale);
+  });
+
+  test('when one flees, another right behind her falters before stepping in', () => {
+    const l = parseLevel(`name: Queue\nfacing: E\nmap:\n########\n#.@GG..#\n#>######`);
+    const g = new Game(l);
+    const [front, back] = g.s.entities.filter((e) => e.kind === 'goblin');
+    g.s.actors.set(front.id, { morale: 1, cd: 99, charge: null, stun: 0, win: WIN, alert: 3 });
+    g.s.actors.get(back.id)!.cd = 0;
+    g.attack();
+    run(g, AI.falter - 0.1);
+    expect(back.x).toBe(4); // still hanging back
+    run(g, 1);
+    expect(back.x).toBe(3); // then she comes on
+  });
+
   test('morale at zero ends the run', () => {
     const { g } = duel();
     g.s.morale = 1;
