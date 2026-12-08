@@ -129,25 +129,30 @@ function show(el: HTMLElement, text: string, ms: number) {
   timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
 }
 
-/** "Blocked! (-2 damage)" rising from the shield: how much damage the block stopped. */
-export function blockedPrompt(saved: number) {
-  show($('blockpop'), `Blocked! (-${saved} damage)`, 1100);
+/** "Block! (-1 damage)" or "Perfect Block! (-3 damage)" rising from the shield: how much it stopped. */
+export function blockedPrompt(perfect: boolean, saved: number) {
+  $('blockpop').classList.toggle('perfect', perfect);
+  show($('blockpop'), `${perfect ? 'Perfect Block!' : 'Block!'} (-${saved} damage)`, 1100);
 }
 
-/** Raise the shield: a solid block, or a fumbled one that wobbles. */
-export function raiseShield(good: boolean) {
+/** Jolt the shield up high: a perfect block, or a blow taken on it. */
+export function raiseShield() {
   const sh = $('shield');
-  sh.classList.remove('up', 'fumble');
+  sh.classList.remove('up');
   void sh.getBoundingClientRect();
-  sh.classList.add(good ? 'up' : 'fumble');
-  setTimeout(() => sh.classList.remove('up', 'fumble'), good ? 420 : 600);
+  sh.classList.add('up');
+  setTimeout(() => sh.classList.remove('up'), 420);
 }
 
 /** The key helper at the bottom of the view: counter and kick right after a good block, else attack and block. */
 export function renderHint(s: GameState) {
   const el = $('hint');
   const hot = s.counter > 0;
-  const text = hot ? '<span><kbd>F</kbd>Counter-Attack!</span><span><kbd>Space</kbd>Kick!</span>' : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Block</span>';
+  const text = hot
+    ? '<span><kbd>F</kbd>Counter-Attack!</span><span><kbd>Space</kbd>Kick!</span>'
+    : s.guard
+      ? '<span class="off"><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Blocking</span>'
+      : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Block</span>';
   const hide = s.mode !== 'walk' || s.dialogue.length > 0 || s.over !== null;
   if (el.hidden !== hide) el.hidden = hide;
   if (el.dataset.t !== text) {

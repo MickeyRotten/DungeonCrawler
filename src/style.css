@@ -66,11 +66,11 @@ body { display: grid; place-items: center; }
 .btn { min-height: 44px; margin-top: 12px; padding: 6px 18px; border: 3px solid #fff; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; }
 .btn:focus-visible, .pad button:focus-visible, .mapbtns button:focus-visible { outline: 3px solid #aaa; outline-offset: 2px; }
 
-/* Shield in the left hand: angled in the corner with only its top showing; it jumps up on a block. */
+/* Shield in the left hand: angled in the corner with only its top showing. Held up while
+   Space is down; it jolts up high on a perfect block or a blow taken on it. */
 .shield { position: absolute; left: 1%; bottom: 0; width: 17cqw; transform: translateY(62%) rotate(-16deg); transition: transform .12s ease-out; pointer-events: none; user-select: none; }
+.shield.held { transform: translate(16%, 22%) rotate(-4deg); transition: transform .07s ease-out; }
 .shield.up { transform: translate(22%, 8%) rotate(2deg); transition: transform .06s ease-out; }
-.shield.fumble { animation: fumble .5s ease-out; }
-@keyframes fumble { 0% { transform: translate(10%, 30%) rotate(-38deg); } 30% { transform: translate(4%, 50%) rotate(4deg); } 60% { transform: translateY(58%) rotate(-24deg); } 100% { transform: translateY(62%) rotate(-16deg); } }
 /* Kick (Space after a good block): a boot thrusts up from below the view and drops away. */
 .kick { position: absolute; left: 50%; bottom: 0; width: 23cqw; transform: translate(-50%, 105%); transition: transform .14s ease-in; pointer-events: none; user-select: none; }
 .kick.on { transform: translate(-50%, 30%); transition: transform .06s ease-out; }
@@ -83,7 +83,8 @@ body { display: grid; place-items: center; }
 .ebar .ico { width: 22px; height: 22px; flex: none; }
 .ebar .ico svg { width: 100%; height: 100%; display: block; }
 .ebar .track { position: relative; width: 120px; height: 16px; border: 2px solid #000; border-radius: 4px; background: #000; overflow: hidden; }
-.ebar .win { position: absolute; right: 0; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, #fff 0 3px, #000 3px 7px); border-left: 2px solid #fff; }
+/* The window sits on top of the fill and inverts it, so its stripes show before, during and after. */
+.ebar .win { position: absolute; z-index: 1; mix-blend-mode: difference; top: 0; bottom: 0; background: repeating-linear-gradient(-45deg, #fff 0 3px, #000 3px 7px); border-left: 2px solid #fff; border-right: 2px solid #fff; }
 .ebar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
 /* In the window: the whole bar inverts and shakes, "now!" */
 .ebar.hot { background: #000; border-color: #fff; box-shadow: 3px 3px 0 #fff; animation: hot .12s linear infinite alternate; }
@@ -109,6 +110,7 @@ body { display: grid; place-items: center; }
 .hint[hidden] { display: none; }
 .hint kbd { display: inline-block; min-width: 30px; margin-right: 6px; padding: 0 6px; border: 2px solid #fff; border-radius: 6px; background: #000; color: #fff; font: inherit; font-size: 18px; text-align: center; }
 /* The counter chance stands out: inverted to white. */
+.hint .off { opacity: .35; }
 .hint.hot { background: #fff; color: #000; box-shadow: 4px 4px 0 #000; }
 .hint.hot kbd { border-color: #000; background: #000; color: #fff; }
 @media (pointer: coarse) { .hint { display: none; } }
@@ -118,6 +120,8 @@ body { display: grid; place-items: center; }
 .blockpop.on { opacity: 1; animation: blockpop 1.1s ease-out forwards; }
 @keyframes blockpop { 0% { opacity: 1; transform: translateY(12px) scale(.7) rotate(-3deg); } 15% { transform: translateY(0) scale(1.08) rotate(-3deg); } 25% { transform: translateY(0) scale(1) rotate(-3deg); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) rotate(-3deg); } }
 /* On touch screens the button pad fills the lower left, so the prompt sits above it. */
+/* A plain (held) block is grey; a perfect block is white. */
+.blockpop:not(.perfect) { background: #aaa; }
 @media (pointer: coarse) { .blockpop { bottom: 196px; left: 12px; font-size: 20px; } }
 
 /* Damage numbers over enemies: grey and small off her guard, white on a clean hit, big on a counter. */

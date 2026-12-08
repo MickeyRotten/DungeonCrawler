@@ -40,7 +40,9 @@ export function renderBars(s: GameState, view: View, layer: HTMLElement) {
       layer.append(el);
       bars.set(e.id, el);
     }
-    (el.querySelector('.win') as HTMLElement).style.width = `${def.blockWindow * 100}%`;
+    const win = el.querySelector('.win') as HTMLElement;
+    win.style.left = `${a.win * 100}%`;
+    win.style.width = `${def.blockWindow * 100}%`;
     (el.querySelector('.fill') as HTMLElement).style.width = `${c * 100}%`;
     el.classList.toggle('hot', !stunned && inWindow(a, def.attackTime, def.blockWindow));
     const state = stunned ? 'stun' : 'charge';

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { ENEMIES, PLAYER } from '../src/game/content';
-import { Game } from '../src/game/game';
+import { AI, ENEMIES, PLAYER } from '../src/game/content';
+import { Game, rollWindow } from '../src/game/game';
 import { parseLevel } from '../src/world/level';
 
 // A short corridor: floor behind the player, a goblin in front, one free tile behind her,
@@ -12,20 +12,25 @@ map:
 #.@G.##
 #>#####`);
 const G = ENEMIES.goblin;
+/** Where the test goblin's perfect block window starts, as a share of her bar. */
+const WIN = 0.6;
 
 /** A game with the goblin right in front of the player, already charging. */
 function duel(feedback = {}) {
   const g = new Game(level, feedback);
   const v = g.s.entities.find((e) => e.kind === 'goblin')!;
-  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0 });
+  g.s.actors.set(v.id, { morale: G.morale, cd: 0, charge: 0, stun: 0, win: WIN });
   return { g, actor: g.s.actors.get(v.id)!, goblin: v };
 }
 /** Run the clock in small steps. */
 const run = (g: Game, seconds: number) => {
   for (let t = 0; t < seconds - 1e-9; t += 0.01) g.tick(0.01);
 };
-const beforeWindow = G.attackTime * (1 - G.blockWindow) - 0.05;
-const insideWindow = G.attackTime * (1 - G.blockWindow / 2);
+const beforeWindow = G.attackTime * WIN - 0.05;
+const insideWindow = G.attackTime * (WIN + G.blockWindow / 2);
+const afterWindow = G.attackTime * (WIN + G.blockWindow) + 0.03;
+const perfectHit = Math.round(G.damage * (1 - PLAYER.perfectShield));
+const guardedHit = Math.round(G.damage * (1 - PLAYER.guardShield));
 
 describe('combat', () => {
   test('an unblocked attack lands when the bar fills', () => {
@@ -36,13 +41,24 @@ describe('combat', () => {
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
   });
 
-  test('a block in the window takes the blow at once, softened, and opens a double-damage counter', () => {
+  test('the window moves around, but never into the first 30% of the bar', () => {
+    for (const def of Object.values(ENEMIES)) {
+      for (let i = 0; i < 500; i++) {
+        const w = rollWindow(def.blockWindow);
+        expect(w).toBeGreaterThanOrEqual(AI.windowEarliest);
+        expect(w + def.blockWindow).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  test('a tap in the window is a perfect block: the blow lands at once, stopped, and opens a counter', () => {
     const { g, actor } = duel();
     run(g, insideWindow);
     g.block();
     expect(actor.charge).toBeNull(); // no waiting for the bar to fill
-    expect(g.s.morale).toBe(PLAYER.morale - Math.round(G.damage * (1 - PLAYER.shield)));
+    expect(g.s.morale).toBe(PLAYER.morale - perfectHit);
     expect(g.s.counter).toBeGreaterThan(0);
+    g.release();
     const before = actor.morale;
     g.attack();
     const dealt = before - actor.morale;
@@ -60,13 +76,44 @@ describe('combat', () => {
     expect(g.s.counter).toBe(0);
   });
 
-  test('blocking too early fumbles: the shield sticks and the hit lands in full', () => {
+  test('holding Space softens the blow, but opens no counter', () => {
+    const { g, actor } = duel();
+    g.block(); // raised early and held
+    run(g, G.attackTime + 0.05);
+    expect(actor.charge).toBeNull();
+    expect(g.s.morale).toBe(PLAYER.morale - guardedHit);
+    expect(g.s.counter).toBe(0);
+  });
+
+  test("the sword can't swing while the shield is held", () => {
+    const { g, actor } = duel();
+    actor.charge = null;
+    actor.cd = 99; // keep her still
+    g.block();
+    g.attack();
+    expect(actor.morale).toBe(G.morale);
+    g.release();
+    g.attack();
+    expect(actor.morale).toBe(G.morale - PLAYER.glancingDamage);
+  });
+
+  test('mashing Space does not get a perfect block', () => {
     const { g, actor } = duel();
     run(g, beforeWindow);
     g.block();
-    expect(g.s.blockLock).toBeGreaterThan(0);
+    g.release();
     run(g, insideWindow - beforeWindow);
-    g.block(); // mashing does nothing while the shield is stuck, even in the window
+    g.block(); // in the window, but too soon after the last press
+    expect(actor.charge).not.toBeNull();
+    run(g, G.attackTime);
+    expect(g.s.morale).toBe(PLAYER.morale - guardedHit); // still held, so a plain block
+  });
+
+  test('a tap after the window is no perfect block', () => {
+    const { g, actor } = duel();
+    run(g, afterWindow);
+    g.block();
+    g.release();
     expect(actor.charge).not.toBeNull();
     run(g, G.attackTime);
     expect(g.s.morale).toBe(PLAYER.morale - G.damage);
@@ -91,28 +138,28 @@ describe('combat', () => {
     expect(g.player.x).toBe(1); // the step still happens
   });
 
-  /** Block the goblin's blow, so the kick window is open. */
-  const blockThenLand = (g: Game) => {
+  /** Perfect-block the goblin's blow and let go of Space, so the kick chance is open. */
+  const perfectBlock = (g: Game) => {
     run(g, insideWindow);
     g.block();
+    g.release();
   };
 
-  test('Space again after a good block shoves her back a tile', () => {
+  test('a tap right after a perfect block kicks her back a tile', () => {
     const { g, actor, goblin } = duel();
-    blockThenLand(g);
+    perfectBlock(g);
     g.block();
     expect(goblin.x).toBe(4);
     expect(actor.stun).toBe(0);
     expect(actor.morale).toBe(G.morale);
-    expect(g.s.counter).toBe(0); // the bash uses up the counter
-    expect(g.s.blockLock).toBe(0); // and is not a fumble
+    expect(g.s.counter).toBe(0); // the kick uses up the counter
   });
 
-  test('a bash into a wall hurts and stuns her for 1.5 s', () => {
+  test('a kick into a wall hurts and stuns her for 1.5 s', () => {
     const { g, actor, goblin } = duel();
     g.player.x = 3;
     goblin.x = 4; // tile 5 behind her is wall
-    blockThenLand(g);
+    perfectBlock(g);
     const morale = g.s.morale;
     g.block();
     expect(goblin.x).toBe(4);
@@ -125,13 +172,13 @@ describe('combat', () => {
     expect(actor.stun).toBe(0);
   });
 
-  test('after the 2 s window Space is a plain (fumbled) block again', () => {
+  test('after the 2 s window Space is a plain block again', () => {
     const { g, goblin } = duel();
-    blockThenLand(g);
+    perfectBlock(g);
     run(g, PLAYER.counterTime + 0.05);
     g.block();
     expect(goblin.x).toBe(3);
-    expect(g.s.blockLock).toBeGreaterThan(0);
+    expect(g.s.guard).toBe(true);
   });
 
   test('hitting her guard only glances off for 1, and the sword needs a moment between swings', () => {
@@ -151,8 +198,9 @@ describe('combat', () => {
     const { g, actor, goblin } = duel();
     g.player.x = 3;
     goblin.x = 4;
-    blockThenLand(g);
-    g.block(); // bash into the wall: stunned
+    perfectBlock(g);
+    g.block(); // kick into the wall: stunned
+    g.release();
     run(g, PLAYER.attackCooldown);
     const before = actor.morale;
     g.attack();
@@ -161,7 +209,7 @@ describe('combat', () => {
     expect(dealt).toBeLessThanOrEqual(PLAYER.damage[1]);
   });
 
-    test('morale at zero ends the run', () => {
+  test('morale at zero ends the run', () => {
     const { g } = duel();
     g.s.morale = 1;
     run(g, G.attackTime + 0.05);

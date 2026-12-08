@@ -12,7 +12,10 @@ export interface EnemyDef {
   damage: number;
   /** Seconds for the attack bar to fill. Lower is faster. */
   attackTime: number;
-  /** The last part of the bar, as a fraction (0.25 = the last 25 %), where a block or a safe dodge works. */
+  /**
+   * Length of the perfect block / safe dodge window, as a share of the bar (0.18 = 18 %).
+   * Each attack puts it somewhere new, never in the first part of the bar (AI.windowEarliest).
+   */
   blockWindow: number;
   /** Seconds she pauses after an attack before charging the next. */
   recover: number;
@@ -28,7 +31,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     morale: 8,
     damage: 3,
     attackTime: 1.1,
-    blockWindow: 0.25,
+    blockWindow: 0.18,
     recover: 0.7,
     moveEvery: 0.8,
     bump: [
@@ -43,7 +46,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     morale: 6,
     damage: 2,
     attackTime: 1.8,
-    blockWindow: 0.35,
+    blockWindow: 0.25,
     recover: 1.0,
     moveEvery: 1.15,
     bump: [
@@ -74,15 +77,17 @@ export const PLAYER = {
   /** A hit on an enemy's guard (not just blocked, not stunned) only glances off. */
   glancingDamage: 1,
   attackCooldown: 0.9,
-  /** Share of an attack's damage the shield stops on a good block. */
-  shield: 0.6,
-  /** Seconds after a good block in which an attack deals double damage, or Space kicks her back. */
+  /** Share of an attack's damage the shield stops while Space is held (a plain block). */
+  guardShield: 0.5,
+  /** Share of an attack's damage a perfect block (Space tapped in the window) stops. */
+  perfectShield: 1,
+  /** A Space press this soon after the previous one can't be a perfect block, so mashing doesn't work. */
+  retap: 0.4,
+  /** Seconds after a perfect block in which an attack deals double damage, or Space kicks her back. */
   counterTime: 2,
   /** A kick that slams an enemy into a wall (or anything else) deals this and stuns her. */
   bashDamage: 1,
   stunTime: 1.5,
-  /** Seconds the shield is stuck after a block outside any window, so mashing Space does not work. */
-  fumble: 0.6,
   chestHeal: 8,
 };
 
@@ -95,6 +100,8 @@ export const AI = {
   firstAttackDelay: 0.35,
   idleRecheck: 0.5,
   jitter: 0.15,
+  /** The perfect block window never starts in this first share of the attack bar. */
+  windowEarliest: 0.3,
 };
 
 /** Varena is the tutorial: she blocks the way out of the start until you talk to her. */
@@ -102,8 +109,9 @@ export const VARENA_LINES = [
   'Oh! A real adventurer. I was getting so bored waiting for one to stumble in here.',
   "I'm Varena. Sorceress. Mostly fireballs, occasionally the intended target.",
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
-  "Swing at them while they're on guard and you'll barely scratch them. When one winds up a swing, a bar fills over her head. See the striped end? That is your moment.",
-  "Press Space right then and your shield takes most of it, and she's wide open. Hit back quick with F for double, or Space again to kick her back into a wall.",
+  "Swing at them while they're on guard and you'll barely scratch them. Hold Space to hide behind your shield: it takes half the sting out, but you can't swing while you do.",
+  'When one winds up a swing, a bar fills over her head. See the striped part? It moves every time. That is your moment.',
+  "Tap Space right then for a perfect block: not a scratch, and she's wide open. Hit back quick with F for double, or tap Space again to kick her back into a wall.",
   'Or step away in that same moment and she swings at nothing. Step away too early and she whacks you in the back.',
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
@@ -120,11 +128,12 @@ export const TEXT = {
     `Your blade glances off the ${name.toLowerCase()}'s guard (${n}). Block her swing to open her up.`,
   counterHit: (name: string, n: number) => `Counter! You catch the ${name.toLowerCase()} off guard for ${n}.`,
   enemyHit: (name: string, n: number) => `The ${name.toLowerCase()} lunges and hits you for ${n}.`,
-  blocked: (name: string, n: number) =>
+  perfect: (name: string, n: number) =>
     n > 0
-      ? `You block the ${name.toLowerCase()}'s blow: only ${n} gets through. Strike back now!`
-      : `You block the ${name.toLowerCase()}'s blow completely. Strike back now!`,
-  fumble: 'You raise your shield too early and fumble it.',
+      ? `Perfect block! Only ${n} of the ${name.toLowerCase()}'s blow gets through. Strike back now!`
+      : `Perfect block! The ${name.toLowerCase()}'s blow bounces off your shield. Strike back now!`,
+  guarded: (name: string, n: number) => `Your shield takes the ${name.toLowerCase()}'s blow: only ${n} gets through.`,
+  guarding: 'You can’t swing with your shield up. Let go of Space first.',
   dodged: (name: string) => `You slip away just in time. The ${name.toLowerCase()} swings at empty air.`,
   opportunity: (name: string, n: number) =>
     `You turn away too soon and the ${name.toLowerCase()} catches you in the back for ${n}.`,

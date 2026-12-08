@@ -28,7 +28,7 @@ const game: Game = new Game(parseLevel(levelText), {
     damageNumber(view, id, damage, how);
     if (how === 'counter') pop('Counter!');
   },
-  blockRaised: (good) => raiseShield(good),
+  perfectBlock: () => raiseShield(),
   dodged: () => pop('Dodge!'),
   bashed: (id, slammed, damage) => {
     kick();
@@ -36,13 +36,14 @@ const game: Game = new Game(parseLevel(levelText), {
     pop(slammed ? 'Stunned!' : 'Kick!');
     if (slammed) view.strike(id);
   },
-  enemyAttacked: (id, dx, dz, blocked, saved) => {
+  enemyAttacked: (id, dx, dz, how, saved) => {
     view.lunge(id, dx, dz);
-    if (blocked) blockedPrompt(saved);
+    const blocked = how !== 'hit';
+    if (blocked) blockedPrompt(how === 'perfect', saved);
     setTimeout(() => {
       if (game.s.over) return;
       if (blocked) {
-        raiseShield(true);
+        raiseShield();
         return;
       }
       flash();
@@ -83,6 +84,8 @@ function act(k: string) {
     if (k === 'r') start();
     return;
   }
+  // Space raises the shield at once, even mid-step: blocking must never wait.
+  if (k === 'b' && s.mode === 'walk') return game.block();
   if (view.busy) {
     queued = k;
     return;
@@ -113,13 +116,28 @@ addEventListener('keydown', (ev) => {
   }
   if (!k) return;
   ev.preventDefault();
+  if (k === 'b' && ev.repeat) return; // holding Space keeps the shield up; only a fresh press counts
   act(k);
 });
+// Letting go of Space (or leaving the window) lowers the shield.
+addEventListener('keyup', (ev) => {
+  if (KEYS[ev.key.toLowerCase()] === 'b') game.release();
+});
+addEventListener('blur', () => game.release());
+
+// The touch Block button works like Space: press and hold to keep the shield up.
+const padBlock = document.querySelector<HTMLButtonElement>('#pad [data-k="b"]')!;
+padBlock.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  padBlock.setPointerCapture(ev.pointerId);
+  act('b');
+});
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) padBlock.addEventListener(t, () => game.release());
 
 for (const id of ['pad', 'mapbar']) {
   document.getElementById(id)!.addEventListener('click', (ev) => {
     const b = (ev.target as HTMLElement).closest('button');
-    if (b?.dataset.k) act(b.dataset.k);
+    if (b?.dataset.k && b.dataset.k !== 'b') act(b.dataset.k);
   });
 }
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));
@@ -138,6 +156,7 @@ function frame(ts: number) {
   sword.classList.toggle('counter', game.s.counter > 0);
   renderBars(game.s, view, bars);
   renderHint(game.s);
+  document.getElementById('shield')!.classList.toggle('held', game.s.guard && game.s.mode === 'walk');
   renderDamage(view, ts);
   renderSlash(view, ts);
   if (wasBusy && !view.busy && queued) {
