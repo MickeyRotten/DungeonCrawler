@@ -63,8 +63,13 @@ export interface EnemyDef {
   breath?: BreathDef;
   /** The enemy's health: at 0 she loses her nerve and runs. */
   morale: number;
-  /** Morale the player loses when an attack lands unblocked. */
+  /** Morale the player loses when her attack lands (half, rounded up, if the player defends). */
   damage: number;
+  /**
+   * How fast her turn gauge fills in a fight: at 10 it fills in FIGHT.turnSeconds, at 20
+   * twice as fast. Higher acts more often.
+   */
+  speed: number;
   /** Seconds her wind-up takes: the attack bar fills in this time, then the blow lands. */
   attackTime: number;
   /**
@@ -106,11 +111,11 @@ export interface BlockDef {
  * door, say) is added here, and every tileset gets a slot for it.
  */
 export const TILE_SLOTS = [
-  { key: 'wall', label: 'Wall', help: 'Covers one side of a wall tile. Shown once per tile.', repeat: false },
-  { key: 'floor', label: 'Floor', help: 'Stretches over 3 × 3 floor tiles, then repeats. The preview shows it twice each way.', repeat: true },
-  { key: 'ceiling', label: 'Ceiling', help: 'Stretches over 3 × 3 tiles, then repeats. The preview shows it twice each way.', repeat: true },
-  { key: 'stairsDown', label: 'Stairs down', help: 'Drawn on the floor tile of stairs down, seen from above. The top of the picture is the far end: it is turned so you walk in from the bottom.', repeat: false },
-  { key: 'steps', label: 'Steps', help: 'Covers the steps of stairs up: their tops, fronts and sides. The steps rise into a dark hole in the ceiling.', repeat: false },
+  { key: 'wall', label: 'Wall', help: 'Covers one side of a wall tile. Shown once per tile.' },
+  { key: 'floor', label: 'Floor', help: 'One picture per floor tile, repeated on every tile.' },
+  { key: 'ceiling', label: 'Ceiling', help: 'One picture per tile, repeated on every tile.' },
+  { key: 'stairsDown', label: 'Stairs down', help: 'Drawn on the floor tile of stairs down, seen from above. The top of the picture is the far end: it is turned so you walk in from the bottom.' },
+  { key: 'steps', label: 'Steps', help: 'Covers the steps of stairs up: their tops, fronts and sides. The steps rise into a dark hole in the ceiling.' },
 ] as const;
 export type TileSlot = (typeof TILE_SLOTS)[number]['key'];
 
@@ -136,6 +141,7 @@ export const ENEMY_LIMITS = {
   height: { min: 0.2, max: 1.2, whole: false, label: 'Size', scale: 1, unit: '' },
   morale: { min: 1, max: 99, whole: true, label: 'Morale', scale: 1, unit: '' },
   damage: { min: 0, max: 99, whole: true, label: 'Damage', scale: 1, unit: '' },
+  speed: { min: 1, max: 50, whole: false, label: 'Speed', scale: 1, unit: '' },
   attackTime: { min: 0.2, max: 10, whole: false, label: 'Wind-up', scale: 1, unit: ' seconds' },
   parryWindow: { min: 0.05, max: 0.5, whole: false, label: 'The parry window', scale: 1, unit: ' seconds' },
   pauseMin: { min: 0, max: 10, whole: false, label: 'Shortest pause', scale: 1, unit: ' seconds' },

@@ -12,11 +12,15 @@
     <div class="app">
       <div class="view" id="view">
         <canvas id="gl" aria-label="View of the dungeon"></canvas>
-        <img class="sword" id="sword" src="img/sword.webp" alt="" draggable="false" />
-        <img class="kick" id="kick" src="img/kick.webp" alt="" draggable="false" />
-        <div class="blockpop" id="blockpop" aria-live="polite"></div>
-        <div class="hint" id="hint" aria-hidden="true"></div>
-        <div class="bars" id="bars"></div>
+        <div class="tl" id="tl" aria-label="Who acts next"></div>
+        <div class="aim" id="aim" hidden aria-hidden="true"><svg viewBox="0 0 40 36"><path d="M4 4h32L20 32z" /></svg></div>
+        <div class="fmenu" id="fmenu" hidden>
+          <div class="fprompt" id="fprompt"></div>
+          <button data-cmd="attack">Attack</button>
+          <button data-cmd="defend">Defend</button>
+          <button data-cmd="flee">Flee</button>
+          <button class="back" data-back="1">Back</button>
+        </div>
         <div class="dmgs" id="dmgs" aria-hidden="true"></div>
         <div class="pop" id="pop" aria-live="polite"></div>
         <div class="flash" id="flash"></div>
@@ -34,7 +38,7 @@
         <div class="pad" id="pad" aria-label="Touch controls">
           <button data-k="q">Q</button><button data-k="w">W</button><button data-k="e">E</button>
           <button data-k="a">A</button><button data-k="s">S</button><button data-k="d">D</button>
-          <button data-k="m">Map</button><button class="f" data-k="f">F</button><button data-k="b" class="b">Kick</button>
+          <button data-k="m">Map</button>
         </div>
 
         <div class="dlg" id="dlg" role="dialog" aria-live="polite">
@@ -51,10 +55,11 @@
           <div class="nm">You</div>
           <div class="bar"><i id="hpb"></i></div>
           <div class="sm" id="hpt"></div>
+          <div class="bar atb" id="atbw" title="Your turn gauge"><i id="atb"></i></div>
         </div>
         <div class="box logw">
           <ol id="log"></ol>
-          <div class="keys">W/S move · A/D strafe · Q/E turn · F attack · Space kick · M map · bump to interact</div>
+          <div class="keys" id="keys">W/S move · A/D strafe · Q/E turn · M map · bump to talk or fight</div>
         </div>
       </div>
     </div>

@@ -49,7 +49,7 @@ describe('the shared list of blocks and things', () => {
         return a.floor[z * a.width + x] ? '.' : '#';
       }).join(''),
     );
-    const b = parseLevel(formatLevel(a.name, a.facing, rows, a.notes));
+    const b = parseLevel(formatLevel(a.name, a.facing, rows, a.notes, a.exits, a.tileset, a.climbs, { ambient: a.ambient, visibility: a.visibility, lights: a.lights }));
     expect(b).toEqual(a);
   });
 });

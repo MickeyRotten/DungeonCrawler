@@ -45,6 +45,18 @@
           </div>
           <div class="row">Player faces <span class="seg" id="facing"></span></div>
           <label class="row">Tileset <select id="tileset" aria-label="The level's tileset"></select></label>
+          <label class="row">Ambient <input id="ambient" type="range" min="0" max="1" step="0.05" aria-label="How bright the level is with no light on it" /> <span id="ambient-val" class="sm"></span></label>
+          <label class="row" id="visibility-row">Visibility <input id="visibility" type="range" min="1" max="12" step="0.5" aria-label="How many tiles away an unlit place fades to black" /> <span id="visibility-val" class="sm"></span></label>
+        </section>
+        <section>
+          <h2>Lights <span class="sm">Del removes the picked one</span></h2>
+          <div class="palette"><button id="light-tool" type="button" aria-pressed="false">💡 Light</button></div>
+          <div class="row">Colour <input id="light-color" type="color" value="#ffb060" aria-label="Light colour" />
+            Reach <input id="light-radius" type="number" min="1" max="12" step="0.5" value="4" aria-label="How many tiles the light reaches" /> tiles</div>
+          <p id="light-picked" class="sm" hidden></p>
+          <div class="row"><button id="light-remove" type="button" hidden>Remove light</button></div>
+          <label class="row"><input id="light-show" type="checkbox" checked /> Show lighting on the map</label>
+          <p class="sm">Below ambient 1 the player carries a torch. Walls block light.</p>
         </section>
         <section>
           <h2>Blocks <span class="sm">R turns · Shift+R back</span></h2>
@@ -80,7 +92,7 @@
       <div id="coords" class="coords" hidden></div>
 
       <footer class="foot">
-        <div class="help">Click or drag to place · Click stairs with a stairs tool to set where they lead · Right-click: take a thing away, or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
+        <div class="help">Click or drag to place · Click stairs with a stairs tool to set where they lead · Right-click: take a thing away (with the light tool: a light), or turn the block under the mouse · Ctrl+Z undo · Ctrl+Y redo</div>
         <ul id="problems" class="problems" aria-live="polite"></ul>
       </footer>
     </section>

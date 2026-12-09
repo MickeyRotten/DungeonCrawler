@@ -1,8 +1,10 @@
-// Game rules: walking, bumping, fighting, enemy AI, and which tiles the player has seen.
-// No drawing happens here; the game tells its `Feedback` listener what happened.
+// Game rules: walking, bumping, enemy AI, starting and ending fights, and which tiles the
+// player has seen. The fights themselves are in fight.ts. No drawing happens here; the game
+// tells its `Feedback` listener what happened.
 
 import { DX, DZ, type Dir, type Entity, type Level, distances, isExitKind, isFloor, stairsFoot, stairsWay } from '../world/level';
-import { AI, ENEMIES, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
+import { AI, ENEMIES, FIGHT, PLAYER, TEXT, VARENA_LINES, isEnemy } from './content';
+import { Fight, type FightEnd, type FightFeedback } from './fight';
 
 /** The change in yaw that turns the shortest way from one facing to another. */
 const turnBy = (from: Dir, to: Dir) => {
@@ -10,21 +12,12 @@ const turnBy = (from: Dir, to: Dir) => {
   return -(q === 3 ? -1 : q) * (Math.PI / 2);
 };
 
+/** An enemy on the map: when she acts next, whether she is dazed, and whether she is chasing. */
 export interface Actor {
-  morale: number;
-  /** Seconds until the enemy acts next; null until first set. */
+  /** Seconds until the enemy acts next (steps, or starts a fight); null until first set. */
   cd: number | null;
-  /** Seconds into the current wind-up, or null when not winding up. The attack bar is charge / attackTime. */
-  charge: number | null;
-  /** Seconds left stunned after a kick into a wall: she can't move or attack. */
+  /** Seconds left dazed (after the player fled from her): she can't move or start a fight. */
   stun: number;
-  /** Stagger pips filled: one per parry. When all her pips are full she is staggered. */
-  stagger: number;
-  /** The tile her current blow is aimed at: where the player stood when she began winding up. */
-  aimX: number;
-  aimZ: number;
-  /** Seconds left staggered: she can't attack or move, hits on her deal triple, and a kick sends her flying. */
-  staggered: number;
   /**
    * Seconds she keeps chasing: reset to AI.giveUp whenever she sees the player, counting
    * down while she can't. At 0 she has given up (or never noticed the player).
@@ -32,28 +25,10 @@ export interface Actor {
   alert: number;
 }
 
-/** A fresh enemy, as she is before the fight. */
-export const newActor = (morale: number): Actor => ({ morale, cd: null, charge: null, stun: 0, stagger: 0, staggered: 0, alert: 0, aimX: -1, aimZ: -1 });
+/** A fresh enemy on the map, as she is before anything happens. */
+export const newActor = (): Actor => ({ cd: null, stun: 0, alert: 0 });
 
-/** How full an enemy's attack bar is, 0 to 1, or null when she is not winding up. It fills at a steady speed. */
-export function chargeOf(a: Actor, attackTime: number): number | null {
-  return a.charge === null ? null : Math.min(1, a.charge / attackTime);
-}
-
-/**
- * True in the parry window: the last `window` seconds of her wind-up, the marked end of her
- * bar. A swing that starts now parries; a step away now dodges cleanly.
- */
-export function inWindow(a: Actor, attackTime: number, window: number): boolean {
-  return a.charge !== null && attackTime - a.charge <= window + 1e-9;
-}
-
-/** Her pause after an attack: a random time between her shortest and longest pause. */
-export function pauseOf(def: { pauseMin: number; pauseMax: number }): number {
-  return def.pauseMin + Math.random() * Math.max(0, def.pauseMax - def.pauseMin);
-}
-
-export type Mode = 'walk' | 'map';
+export type Mode = 'walk' | 'map' | 'fight';
 
 /** A floor as the player left it: who is still there and what has been seen. */
 interface FloorMemory {
@@ -81,10 +56,10 @@ export interface GameState {
   yaw: number;
   morale: number;
   maxMorale: number;
-  attackCd: number;
-  /** Seconds before the player can kick again. */
-  kickCd: number;
   actors: Map<number, Actor>;
+  /** The fight going on, if any (mode is 'fight'), and the map enemy who started it. */
+  fight: Fight | null;
+  fightWith: number | null;
   log: string[];
   over: null | 'win' | 'lose';
   mode: Mode;
@@ -93,35 +68,21 @@ export interface GameState {
   talkingTo: number | null;
 }
 
-/** What stopped a kicked enemy: its name (wall, chest, Goblin...) and, if it was an enemy, who. */
-interface Blocker {
-  what: string;
-  enemy?: Entity;
-}
-
-/** How a kick went: a shove back a tile, a shove into something (she's stunned), flying (staggered) and landing, flying into something, or nothing. */
-export type KickResult = 'push' | 'slam' | 'fly' | 'flySlam' | 'still';
-
-/** What the game reports to the screen. Every method is optional. */
-export interface Feedback {
+/**
+ * What the game reports to the screen. Every method is optional. In a fight, the fight's
+ * own reports (FightFeedback: struck, attacked, routed, defended, fled) come through too.
+ */
+export interface Feedback extends Omit<FightFeedback, 'said'> {
   moved?(): void;
   bumped?(dir: Dir, amount: number): void;
-  swung?(): void;
-  /** The player hit an enemy: a plain hit, or a triple-damage hit on a staggered one. */
-  enemyStruck?(id: number, how: 'hit' | 'staggered', damage: number): void;
-  /** A swing in her window knocked her blow aside. `pips` filled of `of`; `staggered` if that filled them. */
-  parried?(id: number, pips: number, of: number, staggered: boolean): void;
-  /** A blow landed on the player for `taken` damage. */
-  enemyAttacked?(id: number, dx: number, dz: number, taken: number): void;
-  dodged?(): void;
-  /** The boot went out: at nothing (id null), or at an enemy, with what happened and the damage dealt. */
-  kicked?(id: number | null, how: KickResult | 'air', damage: number): void;
-  /** Another enemy was hit by one kicked flying into her. */
-  crashed?(id: number, damage: number): void;
   entitiesChanged?(): void;
   /** Someone disappeared in a flash. */
   vanished?(): void;
   modeChanged?(mode: Mode): void;
+  /** A fight began (the scene changes to the fight room). */
+  fightStarted?(): void;
+  /** The fight is over: back to the map (unless lost, which also ends the game). */
+  fightEnded?(end: FightEnd): void;
   ended?(win: boolean): void;
   /** The player took the stairs to another floor: everything on screen needs rebuilding. */
   floorChanged?(): void;
@@ -154,7 +115,7 @@ export class Game {
     const entities = level.entities.filter((e) => e.kind !== 'player').map((e) => ({ ...e }));
     const actors = new Map<number, Actor>();
     for (const e of entities) {
-      if (isEnemy(e.kind)) actors.set(e.id, newActor(ENEMIES[e.kind].morale));
+      if (isEnemy(e.kind)) actors.set(e.id, newActor());
     }
     return { entities, actors, seen: level.floor.map(() => false) };
   }
@@ -188,9 +149,9 @@ export class Game {
       yaw: -facing * (Math.PI / 2),
       morale: PLAYER.morale,
       maxMorale: PLAYER.morale,
-      attackCd: 0,
-      kickCd: 0,
       actors,
+      fight: null,
+      fightWith: null,
       log: [],
       over: null,
       mode: 'walk',
@@ -206,7 +167,7 @@ export class Game {
   }
 
   get paused(): boolean {
-    return this.s.over !== null || this.s.mode === 'map' || this.s.dialogue.length > 0;
+    return this.s.over !== null || this.s.mode !== 'walk' || this.s.dialogue.length > 0;
   }
 
   say(line: string) {
@@ -372,10 +333,7 @@ export class Game {
       this.say(TEXT.chest(heal));
       return;
     }
-    if (isEnemy(e.kind)) {
-      const lines = ENEMIES[e.kind].bump;
-      this.say(`${lines[rnd(0, lines.length - 1)]} ${TEXT.pressF}`);
-    }
+    if (isEnemy(e.kind)) this.startFight(e);
   }
 
   /** Advance the dialogue; returns true while lines remain. */
@@ -394,190 +352,62 @@ export class Game {
     return this.s.dialogue.length > 0;
   }
 
-  /** The enemy right in front of the player, if there is one. */
-  private enemyAhead() {
-    const p = this.player;
-    const e = this.entityAt(p.x + DX[this.s.facing], p.z + DZ[this.s.facing]);
-    if (!e || !isEnemy(e.kind)) return undefined;
-    return { e, a: this.s.actors.get(e.id)!, def: ENEMIES[e.kind] };
-  }
-
-  /** True if the enemy in front is staggered: F hits for triple and Space kicks her flying. */
-  get staggeredAhead(): boolean {
-    return (this.enemyAhead()?.a.staggered ?? 0) > 0;
-  }
+  // ---------- fights ----------
 
   /**
-   * F: swing at whoever is in front. A swing that starts in her parry window knocks her blow
-   * aside (no damage either way) and fills one of her stagger pips. Any other swing hits, and
-   * doesn't stop her: a blow she is winding up still lands. A staggered enemy takes triple.
+   * A fight with the map enemy `e`: 1 to FIGHT.maxEnemies of her kind, picked at random.
+   * The map waits while it lasts.
    */
-  attack() {
-    if (this.paused || this.s.attackCd > 0) return;
-    this.s.attackCd = PLAYER.attackCooldown;
-    const p = this.player;
-    const d = this.s.facing;
-    this.fb.bumped?.(d, 0.18);
-    this.fb.swung?.();
-    const ahead = this.enemyAhead();
-    if (!ahead) {
-      this.say(this.entityAt(p.x + DX[d], p.z + DZ[d]) ? TEXT.wontHit : TEXT.swingEmpty);
-      return;
-    }
-    const { e, a, def } = ahead;
-    if (a.staggered <= 0 && inWindow(a, def.attackTime, def.parryWindow)) {
-      a.charge = null;
-      a.cd = pauseOf(def);
-      a.stagger = Math.min(def.stagger, a.stagger + 1);
-      const staggered = a.stagger >= def.stagger;
-      if (staggered) a.staggered = PLAYER.staggerTime;
-      this.fb.parried?.(e.id, a.stagger, def.stagger, staggered);
-      this.say(staggered ? TEXT.staggered(def.name) : TEXT.parry(def.name, a.stagger, def.stagger));
-      return;
-    }
-    const big = a.staggered > 0;
-    const dmg = rnd(...PLAYER.damage) * (big ? PLAYER.staggerMultiplier : 1);
-    a.morale -= dmg;
-    this.fb.enemyStruck?.(e.id, big ? 'staggered' : 'hit', dmg);
-    const msg = big ? TEXT.staggeredHit(def.name, dmg) : TEXT.playerHit(def.name, dmg);
-    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
-  }
-
-  /** An enemy at 0 morale runs away. Returns her parting line. */
-  private rout(e: Entity): string {
-    this.s.entities = this.s.entities.filter((q) => q !== e);
-    this.s.actors.delete(e.id);
-    this.fb.entitiesChanged?.();
-    if (!isEnemy(e.kind)) return '';
-    // The others close by falter: a short pause before any of them moves or starts an attack.
-    // An attack already winding up still comes.
-    let faltered = false;
-    for (const o of this.s.entities) {
-      const a = this.s.actors.get(o.id);
-      if (!a || a.charge !== null || Math.abs(o.x - e.x) + Math.abs(o.z - e.z) > AI.falterRange) continue;
-      a.cd = Math.max(a.cd ?? 0, AI.falter);
-      faltered = true;
-    }
-    return faltered ? `${ENEMIES[e.kind].death} ${TEXT.falter}` : ENEMIES[e.kind].death;
-  }
-
-  /**
-   * Space: kick whoever is in front. A staggered enemy flies back up to PLAYER.flyTiles tiles,
-   * hurt by whatever stops her. Otherwise a kickable one is shoved back a tile (and stunned if
-   * something is in the way), and one that isn't kickable doesn't budge.
-   */
-  kick() {
-    if (this.paused) return;
-    const ahead = this.enemyAhead();
-    if (!ahead) {
-      this.fb.kicked?.(null, 'air', 0);
-      this.say(TEXT.kickAir);
-      return;
-    }
-    const { e, a, def } = ahead;
-    const flying = a.staggered > 0;
-    if (!flying && !def.kickable) {
-      this.fb.kicked?.(e.id, 'still', 0);
-      this.say(TEXT.kickStill(def.name));
-      return;
-    }
-    if (this.s.kickCd > 0) {
-      this.say(TEXT.kickTired);
-      return;
-    }
-    this.s.kickCd = PLAYER.kickCooldown;
-    this.fb.bumped?.(this.s.facing, 0.2);
-    if (flying) this.fly(e, a, def);
-    else this.shove(e, a, def);
+  startFight(e: Entity) {
+    if (this.s.fight || !isEnemy(e.kind)) return;
+    const def = ENEMIES[e.kind];
+    const lines = def.bump;
+    this.say(lines[rnd(0, lines.length - 1)]);
+    const s = this.s;
+    const fb: FightFeedback = {
+      struck: (id, n) => this.fb.struck?.(id, n),
+      attacked: (id, n, d) => {
+        this.fb.attacked?.(id, n, d);
+        this.fb.hudChanged?.();
+      },
+      routed: (id) => this.fb.routed?.(id),
+      defended: () => this.fb.defended?.(),
+      fled: (ok) => this.fb.fled?.(ok),
+      said: (line) => this.say(line),
+    };
+    const fight = new Fight(e.kind, rnd(1, FIGHT.maxEnemies), { get: () => s.morale, set: (v) => (s.morale = v) }, fb);
+    s.fight = fight;
+    s.fightWith = e.id;
+    s.mode = 'fight';
+    this.say(TEXT.fightStart(def.name, fight.foes.length));
+    this.fb.modeChanged?.('fight');
+    this.fb.fightStarted?.();
     this.fb.hudChanged?.();
   }
 
-  /** What stops something moving onto a tile: a wall, someone, stairs, or the foot of stairs up. */
-  private blocker(x: number, z: number): Blocker | null {
-    if (!isFloor(this.level, x, z)) return { what: 'wall' };
-    const thing = this.entityAt(x, z);
-    if (thing) return isEnemy(thing.kind) ? { what: ENEMIES[thing.kind].name, enemy: thing } : { what: thing.kind };
-    if (this.exitAt(x, z)) return { what: 'stairs' };
-    return null;
-  }
-
-  /** A kick on an enemy who isn't staggered: one tile straight back; if something is in the way, she hits it and is stunned. */
-  private shove(e: Entity, a: Actor, def: (typeof ENEMIES)[string]) {
-    const dx = DX[this.s.facing];
-    const dz = DZ[this.s.facing];
-    a.charge = null;
-    const hit = this.blocker(e.x + dx, e.z + dz);
-    if (!hit) {
-      e.x += dx;
-      e.z += dz;
-      a.cd = def.moveEvery;
-      this.fb.kicked?.(e.id, 'push', 0);
-      this.say(TEXT.bashPush(def.name));
-      return;
+  /** The fight is over: win (the enemy leaves the map), flee (she stands dazed) or lose. */
+  private endFight(end: FightEnd) {
+    const s = this.s;
+    const kind = s.fight!.kind;
+    const id = s.fightWith!;
+    s.fight = null;
+    s.fightWith = null;
+    s.mode = 'walk';
+    if (end === 'won') {
+      s.entities = s.entities.filter((q) => q.id !== id);
+      s.actors.delete(id);
+      this.say(TEXT.won(ENEMIES[kind].name));
+    } else if (end === 'fled') {
+      const a = s.actors.get(id);
+      if (a) {
+        a.stun = FIGHT.fleeDaze;
+        a.cd = null;
+      }
     }
-    a.morale -= PLAYER.bashDamage;
-    a.stun = PLAYER.stunTime;
-    this.fb.kicked?.(e.id, 'slam', PLAYER.bashDamage);
-    const msg = TEXT.bashSlam(def.name, hit.what.toLowerCase(), PLAYER.bashDamage);
-    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
-  }
-
-  /**
-   * A kick on a staggered enemy: she flies straight back up to PLAYER.flyTiles tiles. A wall
-   * or anything solid stops her and hurts her; another enemy stops her and they both get hurt;
-   * with nothing in the way she just lands. Either way the stagger is over.
-   */
-  private fly(e: Entity, a: Actor, def: (typeof ENEMIES)[string]) {
-    const dx = DX[this.s.facing];
-    const dz = DZ[this.s.facing];
-    a.charge = null;
-    a.staggered = 0;
-    a.stagger = 0;
-    a.cd = pauseOf(def);
-    let hit: Blocker | null = null;
-    for (let k = 0; k < PLAYER.flyTiles; k++) {
-      hit = this.blocker(e.x + dx, e.z + dz);
-      if (hit) break;
-      e.x += dx;
-      e.z += dz;
-    }
-    // Nobody lands on the foot of stairs up (that's where the player arrives): she stops short.
-    while (!hit && this.isFoot(e.x, e.z)) {
-      e.x -= dx;
-      e.z -= dz;
-    }
-    if (!hit) {
-      this.fb.kicked?.(e.id, 'fly', 0);
-      this.say(TEXT.flyLand(def.name));
-      return;
-    }
-    const other = hit.enemy;
-    const dmg = other ? PLAYER.flyEnemyDamage : PLAYER.flyWallDamage;
-    a.morale -= dmg;
-    this.fb.kicked?.(e.id, 'flySlam', dmg);
-    let msg = other ? TEXT.flyCrash(def.name, hit.what, dmg) : TEXT.flySlam(def.name, hit.what.toLowerCase(), dmg);
-    if (other) {
-      const oa = this.s.actors.get(other.id)!;
-      oa.morale -= dmg;
-      this.fb.crashed?.(other.id, dmg);
-      if (oa.morale <= 0) msg += ` ${this.rout(other)}`;
-    }
-    this.say(a.morale <= 0 ? `${msg} ${this.rout(e)}` : msg);
-  }
-
-  /** An enemy's blow lands on the player now. Returns true if it broke the player's nerve. */
-  private land(e: Entity, a: Actor) {
-    const p = this.player;
-    const def = ENEMIES[e.kind as keyof typeof ENEMIES];
-    a.charge = null;
-    a.cd = pauseOf(def);
-    this.s.morale -= def.damage;
-    this.fb.enemyAttacked?.(e.id, p.x - e.x, p.z - e.z, def.damage);
-    this.say(TEXT.enemyHit(def.name, def.damage));
-    if (this.s.morale > 0) return false;
-    this.s.morale = 0;
-    this.finish(false);
-    return true;
+    this.fb.modeChanged?.('walk');
+    this.fb.fightEnded?.(end);
+    if (end === 'lost') this.finish(false);
+    this.fb.hudChanged?.();
   }
 
   /**
@@ -596,22 +426,15 @@ export class Game {
     return true;
   }
 
-  /** Enemies on the four tiles around the player. */
-  adjacentEnemies() {
-    const p = this.player;
-    const out: { e: Entity; a: Actor; def: (typeof ENEMIES)[keyof typeof ENEMIES] }[] = [];
-    for (const e of this.s.entities) {
-      if (!isEnemy(e.kind) || Math.abs(e.x - p.x) + Math.abs(e.z - p.z) !== 1) continue;
-      out.push({ e, a: this.s.actors.get(e.id)!, def: ENEMIES[e.kind] });
-    }
-    return out;
-  }
-
   // ---------- real time ----------
 
   tick(dt: number) {
-    this.s.attackCd = Math.max(0, this.s.attackCd - dt);
-    this.s.kickCd = Math.max(0, this.s.kickCd - dt);
+    const f = this.s.fight;
+    if (f && this.s.over === null) {
+      f.tick(dt);
+      if (f.over) this.endFight(f.over);
+      return;
+    }
     if (this.paused) return;
     const p = this.player;
     let changed = false;
@@ -621,52 +444,22 @@ export class Game {
       const def = ENEMIES[e.kind];
       const a = this.s.actors.get(e.id)!;
       const dist = Math.abs(e.x - p.x) + Math.abs(e.z - p.z);
-      a.alert = this.sees(e, p) ? AI.giveUp : Math.max(0, a.alert - dt);
 
-      // Staggered: she reels, then steadies with her pips emptied.
-      if (a.staggered > 0) {
-        a.charge = null;
-        a.staggered = Math.max(0, a.staggered - dt);
-        if (a.staggered === 0) {
-          a.stagger = 0;
-          a.cd = AI.firstAttackDelay;
-          changed = true;
-        }
-        continue;
-      }
-
-      // Winding up: the bar fills, then the blow lands on whoever is still next to her.
-      if (a.charge !== null) {
-        a.charge += dt;
-        if (a.charge < def.attackTime) continue;
-        // The blow lands on the tile she aimed at; if the player has left it, she misses.
-        if (p.x !== a.aimX || p.z !== a.aimZ) {
-          a.charge = null;
-          a.cd = pauseOf(def);
-          this.say(TEXT.dodged(def.name));
-          this.fb.dodged?.();
-          continue;
-        }
-        if (this.land(e, a)) return;
-        continue;
-      }
-
-      // Stunned: she just stands there, seeing stars.
+      // Dazed (the player fled from her): she just stands there, then comes to.
       if (a.stun > 0) {
         a.stun = Math.max(0, a.stun - dt);
-        if (a.stun === 0) a.cd = AI.firstAttackDelay;
+        a.alert = 0;
         continue;
       }
+      a.alert = this.sees(e, p) ? AI.giveUp : Math.max(0, a.alert - dt);
 
       if (a.cd === null) a.cd = 0.5 + Math.random() * 0.6;
       a.cd -= dt;
       if (a.cd > 0) continue;
-      if (dist === 1) {
-        a.charge = 0;
-        a.aimX = p.x;
-        a.aimZ = p.z;
-        changed = true;
-        continue;
+      // She has caught up with the player: a fight.
+      if (dist === 1 && a.alert > 0) {
+        this.startFight(e);
+        return;
       }
       // Chase along the maze's corridors while she still has the player in mind: step to
       // whichever neighbouring tile is one step closer to the player by walking distance.
@@ -692,7 +485,7 @@ export class Game {
             break;
           }
         }
-        // Arriving next to the player: a short beat before the first wind-up starts.
+        // Arriving next to the player: a short beat before the fight starts.
         const near = Math.abs(e.x - p.x) + Math.abs(e.z - p.z) === 1;
         a.cd = near ? AI.firstAttackDelay : def.moveEvery * jitter();
       } else {
@@ -709,9 +502,9 @@ export class Game {
 
   // ---------- the map ----------
 
-  /** Open or close the map. The world pauses while it is open. */
+  /** Open or close the map. The world pauses while it is open. Not during a fight. */
   toggleMap() {
-    if (this.s.over || this.s.dialogue.length) return;
+    if (this.s.over || this.s.dialogue.length || this.s.mode === 'fight') return;
     this.s.mode = this.s.mode === 'map' ? 'walk' : 'map';
     this.fb.modeChanged?.(this.s.mode);
     this.fb.hudChanged?.();

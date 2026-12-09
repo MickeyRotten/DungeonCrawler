@@ -2,40 +2,29 @@
   "goblin": {
     "name": "Goblin",
     "char": "G",
-    "img": "img/sprite_00008.png",
+    "img": "img/sprite_00012.png",
     "height": 0.7,
     "breath": {
-      "amount": 1.8,
+      "amount": 1,
       "jiggle": 3,
       "areas": [
         {
-          "x": 0.509,
-          "y": 0.396,
-          "w": 0.077,
-          "h": 0.077
+          "x": 0.456,
+          "y": 0.403,
+          "w": 0.054,
+          "h": 0.061
         },
         {
-          "x": 0.617,
-          "y": 0.399,
-          "w": 0.074,
-          "h": 0.074
-        },
-        {
-          "x": 0.555,
-          "y": 0.695,
-          "w": 0.064,
-          "h": 0.045
+          "x": 0.571,
+          "y": 0.403,
+          "w": 0.054,
+          "h": 0.061
         }
-      ],
-      "tuning": {
-        "swell": 0.1,
-        "jiggleHz": 1.5,
-        "damping": 0.2,
-        "jiggleMax": 0.2
-      }
+      ]
     },
-    "morale": 14,
+    "morale": 8,
     "damage": 3,
+    "speed": 8,
     "attackTime": 0.35,
     "parryWindow": 0.15,
     "pauseMin": 0.6,
@@ -53,28 +42,35 @@
   "slime": {
     "name": "Slime",
     "char": "S",
-    "img": "img/slime.png",
-    "height": 0.8,
+    "img": "img/sprite_00017.png",
+    "height": 0.7,
     "breath": {
       "amount": 1,
       "jiggle": 1,
       "areas": [
         {
-          "x": 0.42,
-          "y": 0.56,
-          "w": 0.06,
-          "h": 0.06
+          "x": 0.636,
+          "y": 0.527,
+          "w": 0.091,
+          "h": 0.1
         },
         {
-          "x": 0.58,
-          "y": 0.56,
-          "w": 0.06,
-          "h": 0.06
+          "x": 0.492,
+          "y": 0.53,
+          "w": 0.091,
+          "h": 0.1
+        },
+        {
+          "x": 0.374,
+          "y": 0.511,
+          "w": 0.106,
+          "h": 0.113
         }
       ]
     },
-    "morale": 12,
+    "morale": 10,
     "damage": 2,
+    "speed": 6,
     "attackTime": 0.5,
     "parryWindow": 0.15,
     "pauseMin": 1.2,

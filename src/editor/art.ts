@@ -25,7 +25,7 @@ async function upload(file: File): Promise<string> {
 /**
  * A picture chooser: a preview, a list of the pictures there are, and an Upload button.
  * `kind` sets the preview: 'sprite' stands the picture in a corridor at `height()` tiles,
- * 'tile' shows the texture repeated.
+ * 'tile' shows the texture once, as it covers one tile.
  */
 export function picker(opts: {
   label: string;

@@ -110,7 +110,6 @@ button.danger { border-color: var(--bad); color: var(--bad); }
 }
 .picker.sprite .pview img { display: block; max-width: 100%; object-fit: contain; object-position: bottom; }
 .picker.tile .pview { background-size: 100% 100%; background-color: #111; }
-.picker.tile.repeat .pview { background-size: 50% 50%; background-repeat: repeat; }
 .prow { display: flex; gap: 6px; }
 .prow select { flex: 1; min-width: 0; max-width: 200px; }
 

@@ -7,15 +7,51 @@ import { TILESET_DATA, TILE_SLOTS, defaultTileset, type TileSlot } from '../data
 import { cellUV } from './atlas';
 import { BREATH_GLSL, BREATH_UNIFORMS, Jiggle, MAX_AREAS, breathAt, tuningOf } from './breath';
 import type { BreathTuning } from '../data/data';
-import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor, stairsWay } from '../world/level';
+import { lampsOf, lightAt, tileLight, type Lamp, type RGB } from '../world/lighting';
 
 const EYE = 0.5;
 const FOV = 72;
 const FOG_NEAR = 0.5;
 const FOG_FAR = 5.2;
-/** Floor and ceiling textures repeat once every this many tiles. */
-const TEXTURE_TILES = 3;
+/**
+ * On a dark level the fog depends on light: unlit places fade to black `visibility` tiles
+ * away (see Level), lit ones only this far, so a lit room shows down a dark corridor.
+ */
+const LIT_FOG_FAR = 13;
+/** Light (beyond the ambient) at which a place counts as fully lit for the fog. */
+const LIT_FULL = 0.35;
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** The player's torch on a dark level: its colour (linear) and reach in tiles. Lit levels have none. */
+const TORCH = new THREE.Color('#ffd8a8');
+const TORCH_RADIUS = 3.2;
+const TORCH_STRENGTH = 0.9;
+
+/**
+ * The world's material reads its light from the vertex colours (baked from the level's
+ * lights and ambient, see buildWorld) and adds the player's torch, by distance from the eye.
+ */
+const WORLD_VERTEX = /* glsl */ `
+#include <begin_vertex>
+vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`;
+const WORLD_FRAGMENT = /* glsl */ `
+float litAmount = 1.0;
+#ifdef USE_COLOR
+  float torchFall = clamp(1.0 - distance(vWorld, cameraPosition) / uTorchRadius, 0.0, 1.0);
+  vec3 torchLight = uTorch * torchFall * torchFall;
+  diffuseColor.rgb *= min(vColor.rgb + torchLight, vec3(1.6));
+  vec3 extraLight = max(vColor.rgb - uAmbient, 0.0) + torchLight;
+  litAmount = clamp(max(extraLight.r, max(extraLight.g, extraLight.b)) / ${LIT_FULL.toFixed(3)}, 0.0, 1.0);
+#endif`;
+/** The fog, reaching black at uDarkFar where unlit and at fogFar where fully lit. */
+const WORLD_FOG = /* glsl */ `
+#ifdef USE_FOG
+  float fogFactor = smoothstep(fogNear, mix(uDarkFar, fogFar, litAmount), vFogDepth);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`;
 /** Stairs up: this many steps across the tile, each this high, so the top ones go past the ceiling. */
 const STEPS = 6;
 const STEP_RISE = 1.3 / STEPS;
@@ -61,7 +97,21 @@ export class View {
   private loader = new THREE.TextureLoader();
   /** One material per tileset atlas, made when a floor first needs it. */
   private atlases = new Map<string, THREE.MeshBasicMaterial>();
+  /** The torch's values, shared by every world material. */
+  private torch = {
+    uTorch: { value: new THREE.Color(0, 0, 0) },
+    uTorchRadius: { value: TORCH_RADIUS },
+    uAmbient: { value: 1 },
+    uDarkFar: { value: FOG_FAR },
+  };
+  /** How bright each floor tile is at chest height (key "x,z"), ambient in, torch not: for sprites. */
+  private tileLights = new Map<string, RGB>();
+  private ambient = 1;
   private anim: CamAnim | null = null;
+  /** Every sprite is drawn this many times her size (bigger in a fight). */
+  private spriteScale = 1;
+  /** While set, every other sprite is dimmed: the one being aimed at. */
+  private highlighted: number | null = null;
   private pose = { x: 0, z: 0, yaw: 0 };
 
   constructor(canvas: HTMLCanvasElement, container: HTMLElement) {
@@ -100,13 +150,13 @@ export class View {
    */
   headOnScreen(id: number): { x: number; y: number } | null {
     const s = this.sprites.get(id);
-    return s ? this.onScreen(s, SPRITES[s.kind]!.height + 0.06) : null;
+    return s ? this.onScreen(s, this.heightOf(s.kind) + 0.06) : null;
   }
 
   /** Where a point on an enemy is on screen, as a share of her height (0 feet, 1 head top). */
   bodyOnScreen(id: number, share: number): { x: number; y: number } | null {
     const s = this.sprites.get(id);
-    return s ? this.onScreen(s, SPRITES[s.kind]!.height * share) : null;
+    return s ? this.onScreen(s, this.heightOf(s.kind) * share) : null;
   }
 
   private onScreen(s: SpriteData, y: number): { x: number; y: number } | null {
@@ -129,7 +179,19 @@ export class View {
       const t = this.loader.load(path);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 4;
-      m = new THREE.MeshBasicMaterial({ map: t });
+      m = new THREE.MeshBasicMaterial({ map: t, vertexColors: true });
+      const torch = this.torch;
+      m.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, torch);
+        shader.vertexShader = shader.vertexShader
+          .replace('void main() {', 'varying vec3 vWorld;\nvoid main() {')
+          .replace('#include <begin_vertex>', WORLD_VERTEX);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('void main() {', 'varying vec3 vWorld;\nuniform vec3 uTorch;\nuniform float uTorchRadius;\nuniform float uAmbient;\nuniform float uDarkFar;\nvoid main() {')
+          .replace('#include <color_fragment>', WORLD_FRAGMENT)
+          .replace('#include <fog_fragment>', WORLD_FOG);
+      };
+      m.customProgramCacheKey = () => 'lit-world';
       this.atlases.set(path, m);
     }
     return m;
@@ -140,32 +202,45 @@ export class View {
    * level's tileset atlas, so the whole floor is drawn in one go. Only wall sides that face
    * floor are made: the rest can never be seen. Stairs down are a picture on their floor
    * tile; stairs up are steps filling their tile, rising into a dark hole in the ceiling.
+   * Every corner gets its light (the level's ambient and lights, walls blocking) as its colour.
    */
   buildWorld(level: Level, entities: Entity[]) {
     for (const m of this.world.children) (m as THREE.Mesh).geometry.dispose();
     this.world.clear();
     const set = TILESET_DATA[level.tileset] ?? TILESET_DATA[defaultTileset()];
+    const lamps = lampsOf(level.lights);
+    this.lightLevel(level, lamps);
     const pos: number[] = [];
     const uv: number[] = [];
+    const col: number[] = [];
     type P = [number, number, number];
-    /** A square from four corners as seen from its front (bottom left, bottom right, top right, top left). */
-    const quad = (c: [P, P, P, P], slot: TileSlot, s0: number, s1: number, t0: number, t1: number) => {
+    /** The tile the faces being made belong to, for their light. */
+    let tile = { x: 0, z: 0 };
+    /**
+     * A square from four corners as seen from its front (bottom left, bottom right, top
+     * right, top left), facing `normal` (null: lit as if it faced the light).
+     */
+    const quad = (c: [P, P, P, P], slot: TileSlot, s0: number, s1: number, t0: number, t1: number, normal: P | null = null) => {
       const r = cellUV(TILE_SLOTS.length, TILE_SLOTS.findIndex((k) => k.key === slot));
       const u = (s: number) => r.u0 + (r.u1 - r.u0) * s;
       const v = (t: number) => r.v0 + (r.v1 - r.v0) * t;
       const uvs = [[u(s0), v(t0)], [u(s1), v(t0)], [u(s1), v(t1)], [u(s0), v(t1)]];
+      const n = normal && { x: normal[0], y: normal[1], z: normal[2] };
+      const lights = c.map(([x, y, z]) => {
+        const l = lamps.length ? lightAt(level, lamps, { x, y, z }, tile, n) : [0, 0, 0];
+        return [l[0] + level.ambient, l[1] + level.ambient, l[2] + level.ambient];
+      });
       for (const i of [0, 1, 2, 0, 2, 3]) {
         pos.push(...c[i]);
         uv.push(...uvs[i]);
+        col.push(...lights[i]);
       }
     };
-    // Floor and ceiling pictures each stretch over 3 × 3 tiles: which third of it a tile shows.
-    const third = (n: number) => (((n % TEXTURE_TILES) + TEXTURE_TILES) % TEXTURE_TILES) / TEXTURE_TILES;
-    const T = 1 / TEXTURE_TILES;
     const stairsOn = (x: number, z: number) => entities.find((e) => e.x === x && e.z === z && (e.kind === 'stairs' || e.kind === 'upstairs'))?.kind;
     for (let z = 0; z < level.height; z++) {
       for (let x = 0; x < level.width; x++) {
         if (!isFloor(level, x, z)) continue;
+        tile = { x, z };
         const [l, r, n, s] = [x - 0.5, x + 0.5, z - 0.5, z + 0.5];
         const stairs = stairsOn(x, z);
         if (stairs) {
@@ -197,10 +272,10 @@ export class View {
             if (side(way)) quad([at(1, 0.5, 0), at(1, -0.5, 0), at(1, -0.5, 1), at(1, 0.5, 1)], 'wall', 0, 1, 0, 1);
           }
         } else {
-          quad([[l, 0, s], [r, 0, s], [r, 0, n], [l, 0, n]], 'floor', third(x), third(x) + T, third(-z), third(-z) + T);
+          quad([[l, 0, s], [r, 0, s], [r, 0, n], [l, 0, n]], 'floor', 0, 1, 0, 1, [0, 1, 0]);
         }
         // No ceiling over stairs up: they climb into the dark.
-        if (stairs !== 'upstairs') quad([[r, 1, s], [l, 1, s], [l, 1, n], [r, 1, n]], 'ceiling', third(-x), third(-x) + T, third(-z), third(-z) + T);
+        if (stairs !== 'upstairs') quad([[r, 1, s], [l, 1, s], [l, 1, n], [r, 1, n]], 'ceiling', 0, 1, 0, 1, [0, -1, 0]);
         for (let d = 0; d < 4; d++) {
           if (isFloor(level, x + DX[d], z + DZ[d])) continue;
           // The wall side seen from this tile, looking its way: "right" is the next way round.
@@ -208,14 +283,48 @@ export class View {
           const cz = z + DZ[d] / 2;
           const rx = DX[(d + 1) % 4] / 2;
           const rz = DZ[(d + 1) % 4] / 2;
-          quad([[cx - rx, 0, cz - rz], [cx + rx, 0, cz + rz], [cx + rx, 1, cz + rz], [cx - rx, 1, cz - rz]], 'wall', 0, 1, 0, 1);
+          quad([[cx - rx, 0, cz - rz], [cx + rx, 0, cz + rz], [cx + rx, 1, cz + rz], [cx - rx, 1, cz - rz]], 'wall', 0, 1, 0, 1, [-DX[d], 0, -DZ[d]]);
         }
       }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     this.world.add(new THREE.Mesh(geo, this.atlas(set.atlas)));
+  }
+
+  /** The level's darkness: the torch, the fog, and the light on each tile for sprites. */
+  private lightLevel(level: Level, lamps: Lamp[]) {
+    this.ambient = level.ambient;
+    const dark = level.ambient < 1;
+    this.torch.uTorch.value.copy(TORCH).multiplyScalar(dark ? TORCH_STRENGTH : 0);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.far = dark ? LIT_FOG_FAR : FOG_FAR;
+    this.torch.uAmbient.value = level.ambient;
+    this.torch.uDarkFar.value = dark ? Math.max(FOG_NEAR + 0.5, level.visibility) : FOG_FAR;
+    this.tileLights.clear();
+    if (!lamps.length) return;
+    for (let z = 0; z < level.height; z++) {
+      for (let x = 0; x < level.width; x++) if (isFloor(level, x, z)) this.tileLights.set(`${x},${z}`, tileLight(level, lamps, x, z));
+    }
+  }
+
+  /**
+   * The light on a sprite standing at (x, z), the torch included, and faded by the fog as
+   * the world is (sprites draw no fog of their own: it would not know how lit they are).
+   */
+  private spriteLight(x: number, z: number): RGB {
+    const a = this.ambient;
+    const l = this.tileLights.get(`${Math.round(x)},${Math.round(z)}`) ?? [a, a, a];
+    const t = this.torch.uTorch.value;
+    const dist = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
+    const fall = Math.max(0, 1 - dist / TORCH_RADIUS) ** 2;
+    const c: RGB = [l[0] + t.r * fall, l[1] + t.g * fall, l[2] + t.b * fall];
+    const lit = Math.min(1, Math.max(0, ...c.map((v) => v - a)) / LIT_FULL);
+    const fog = this.scene.fog as THREE.Fog;
+    const see = 1 - smoothstep(fog.near, this.torch.uDarkFar.value + (fog.far - this.torch.uDarkFar.value) * lit, dist);
+    return [Math.min(1.6, c[0]) * see, Math.min(1.6, c[1]) * see, Math.min(1.6, c[2]) * see];
   }
 
   // ---------- sprites ----------
@@ -228,7 +337,7 @@ export class View {
       if (!tex) continue;
       live.add(e.id);
       if (this.sprites.has(e.id)) continue;
-      const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.45 });
+      const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.45, fog: false });
       const def = SPRITES[kind]!.breath;
       let breath: SpriteData['breath'] = null;
       if (def && (def.amount > 0 || def.jiggle > 0) && def.areas.length) {
@@ -273,7 +382,7 @@ export class View {
 
   private sizeSprites() {
     for (const s of this.sprites.values()) {
-      const h = SPRITES[s.kind]!.height;
+      const h = this.heightOf(s.kind);
       const a = this.aspects.get(s.kind) ?? 1;
       s.mesh.scale.set(h * a, h, 1);
       if (s.breath) s.breath.u.uAspect.value = a;
@@ -283,6 +392,39 @@ export class View {
   clearSprites() {
     for (const s of this.sprites.values()) this.scene.remove(s.mesh);
     this.sprites.clear();
+  }
+
+  /** How tall a sprite stands, in tiles, as drawn now. */
+  private heightOf(kind: string): number {
+    return SPRITES[kind]!.height * this.spriteScale;
+  }
+
+  /** Draw every sprite `k` times her size (1 on the map). */
+  setSpriteScale(k: number) {
+    this.spriteScale = k;
+    this.sizeSprites();
+  }
+
+  /** Dim every sprite but this one (null: none dimmed). */
+  highlight(id: number | null) {
+    this.highlighted = id;
+  }
+
+  /** How bright a sprite is drawn now: the one aimed at pulses brighter, the rest dim. */
+  private lit(id: number, now: number): number {
+    if (this.highlighted === null) return 1;
+    return this.highlighted === id ? 1.15 + 0.2 * Math.sin(now / 160) : 0.25;
+  }
+
+  /** The sprite under a point of the view (CSS pixels from its top left), if any. */
+  spriteAt(x: number, y: number): number | null {
+    const el = this.renderer.domElement;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2), this.camera);
+    const hits = ray.intersectObjects([...this.sprites.values()].map((s) => s.mesh));
+    if (!hits.length) return null;
+    for (const [id, s] of this.sprites) if (s.mesh === hits[0].object) return id;
+    return null;
   }
 
   /** Flash and shake a sprite that was hit; strength 0–1 (a parry is a small one). */
@@ -335,7 +477,8 @@ export class View {
 
   // ---------- frame ----------
 
-  frame(dt: number, now: number, state: GameState) {
+  /** Draw a frame, with `entities` (the map's, or the enemies in a fight) where they stand. */
+  frame(dt: number, now: number, entities: Entity[]) {
     if (this.anim) {
       const a = this.anim;
       a.t += dt;
@@ -359,7 +502,7 @@ export class View {
     this.camera.position.set(this.pose.x, EYE, this.pose.z);
     this.camera.rotation.set(0, this.pose.yaw, 0);
 
-    for (const e of state.entities) {
+    for (const e of entities) {
       const s = this.sprites.get(e.id);
       if (!s) continue;
       const k = Math.min(1, dt * 14);
@@ -377,17 +520,18 @@ export class View {
           oz = s.lunge.dz * b;
         }
       }
-      const h = SPRITES[s.kind]!.height;
+      const h = this.heightOf(s.kind);
       if (s.breath) this.breathe(s, s.bx + ox, s.bz + oz, dt, now);
       s.mesh.rotation.set(0, this.pose.yaw, 0);
       s.mesh.position.set(s.bx + ox, h / 2, s.bz + oz);
+      const bright = this.lit(e.id, now);
       if (s.shake > 0) {
         s.shake = Math.max(0, s.shake - dt * 5);
         s.mesh.position.x += Math.sin(now / 18) * 0.025 * s.shake;
-        s.mesh.material.color.setScalar(1 + s.shake);
-      } else {
-        s.mesh.material.color.setScalar(1);
       }
+      const [lr, lg, lb] = this.spriteLight(s.mesh.position.x, s.mesh.position.z);
+      // A hit flashes her white even in the dark.
+      s.mesh.material.color.setRGB(lr * bright + s.shake, lg * bright + s.shake, lb * bright + s.shake);
     }
 
     this.renderer.render(this.scene, this.camera);

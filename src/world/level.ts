@@ -11,6 +11,13 @@
 //   climb: 11,2 N        (optional, any number: the stairs up at 11 across, 2 down climb
 //                         north. You climb them by walking into their foot, the tile on
 //                         the other side. Without the line they climb away from an open side.)
+//   ambient: 0.3         (optional: how bright the level is with no light on it, 0 black to
+//                         1 full; default 1, which also means the player carries no torch)
+//   visibility: 3        (optional, on a dark level: how many tiles away an unlit place fades
+//                         to black. Lit places show further. Default 3.)
+//   light: 7,4 #ffb060 4 (optional, any number: a light over the floor tile 7 across, 4 down,
+//                         its colour and how many tiles it reaches. Colour and reach can be
+//                         left out: a warm torch reaching 4 tiles.)
 //   map:
 //   #########
 //   #@V.....#
@@ -61,6 +68,20 @@ export interface Climb {
   dir: Dir;
 }
 
+/** A light hanging over a floor tile. Walls block it. */
+export interface Light {
+  x: number;
+  z: number;
+  /** Its colour, like #ffb060. */
+  color: string;
+  /** How far it reaches, in tiles. */
+  radius: number;
+}
+
+export const DEFAULT_LIGHT = { color: '#ffb060', radius: 4 };
+/** How many tiles away an unlit place fades to black on a dark level, unless the level says. */
+export const DEFAULT_VISIBILITY = 3;
+
 /** Stairs, up or down. */
 export const isExitKind = (kind: string) => kind === 'stairs' || kind === 'upstairs';
 
@@ -82,6 +103,11 @@ export interface Level {
   exits: Exit[];
   /** Which way stairs up climb, where the file says. */
   climbs: Climb[];
+  /** How bright it is with no light on it: 0 black to 1 full. */
+  ambient: number;
+  /** On a dark level: how many tiles away an unlit place fades to black. */
+  visibility: number;
+  lights: Light[];
 }
 
 const DIR_LETTERS = 'NESW';
@@ -101,6 +127,9 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
   const notes: string[] = [];
   const exits: Exit[] = [];
   const climbs: Climb[] = [];
+  const lights: Light[] = [];
+  let ambient = 1;
+  let visibility = DEFAULT_VISIBILITY;
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const line = raw.trimEnd();
     if (line.startsWith(';')) notes.push(line.slice(1).trim());
@@ -116,6 +145,14 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
       } else if (key === 'tileset') tileset = value.trim();
       else if (key === 'exit') exits.push(parseExit(value));
       else if (key === 'climb') climbs.push(parseClimb(value));
+      else if (key === 'light') lights.push(parseLight(value));
+      else if (key === 'visibility') {
+        visibility = Number(value.trim());
+        if (value.trim() === '' || !(visibility >= 1 && visibility <= 20)) throw new Error(`visibility must be a number of tiles from 1 to 20, not "${value}"`);
+      } else if (key === 'ambient') {
+        ambient = Number(value.trim());
+        if (value.trim() === '' || !(ambient >= 0 && ambient <= 1)) throw new Error(`ambient must be a number from 0 to 1, not "${value}"`);
+      }
       else if (key === 'map') inMap = true;
       else throw new Error(`Unknown level key "${key}"`);
       continue;
@@ -142,7 +179,7 @@ export function parseLevel(text: string, things: Thing[] = THINGS): Level {
     });
   });
   if (entities.filter((e) => e.kind === 'player').length > 1) throw new Error('level can have only one player start');
-  return { name, facing, tileset, width, height: rows.length, floor, entities, notes, exits, climbs };
+  return { name, facing, tileset, width, height: rows.length, floor, entities, notes, exits, climbs, ambient, visibility, lights };
 }
 
 const EXIT_LINE = /^(\d+)\s*,\s*(\d+)\s+to\s+([\w-]+\.txt)\s+(\d+)\s*,\s*(\d+)$/;
@@ -161,6 +198,16 @@ function parseClimb(value: string): Climb {
   if (!m) throw new Error(`climb must look like "11,2 N", not "${value}"`);
   return { x: Number(m[1]) - 1, z: Number(m[2]) - 1, dir: DIR_LETTERS.indexOf(m[3].toUpperCase()) as Dir };
 }
+
+/** Reads "7,4 #ffb060 4" (counted from 1); the colour and reach may be left out. */
+function parseLight(value: string): Light {
+  const m = /^(\d+)\s*,\s*(\d+)(?:\s+(#[0-9a-f]{6}))?(?:\s+(\d+(?:\.\d+)?))?$/i.exec(value.trim());
+  if (!m || (m[4] !== undefined && !(Number(m[4]) > 0))) throw new Error(`light must look like "7,4 #ffb060 4", not "${value}"`);
+  return { x: Number(m[1]) - 1, z: Number(m[2]) - 1, color: (m[3] ?? DEFAULT_LIGHT.color).toLowerCase(), radius: m[4] ? Number(m[4]) : DEFAULT_LIGHT.radius };
+}
+
+/** Writes a light line's value (counted from 1). */
+export const lightText = (l: Light) => `${l.x + 1},${l.z + 1} ${l.color} ${l.radius}`;
 
 /** Writes a climb line's value (counted from 1). */
 export const climbText = (c: Climb) => `${c.x + 1},${c.z + 1} ${DIR_LETTERS[c.dir]}`;
@@ -186,7 +233,11 @@ export function stairsFoot(level: Parameters<typeof stairsWay>[0], x: number, z:
 export const exitText = (e: Exit) => `${e.x + 1},${e.z + 1} to ${e.to} ${e.tx + 1},${e.tz + 1}`;
 
 /** Writes a level back as text, in the same form parseLevel reads. `rows` are the map lines. */
-export function formatLevel(name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = [], tileset = '', climbs: Climb[] = []): string {
+export function formatLevel(
+  name: string, facing: Dir, rows: string[], notes: string[] = [], exits: Exit[] = [], tileset = '', climbs: Climb[] = [],
+  lighting: { ambient?: number; visibility?: number; lights?: Light[] } = {},
+): string {
+  const ambient = lighting.ambient ?? 1;
   return [
     `name: ${name}`,
     `facing: ${DIR_LETTERS[facing]}`,
@@ -194,6 +245,9 @@ export function formatLevel(name: string, facing: Dir, rows: string[], notes: st
     ...notes.map((n) => `; ${n}`),
     ...exits.map((e) => `exit: ${exitText(e)}`),
     ...climbs.map((c) => `climb: ${climbText(c)}`),
+    ...(ambient < 1 ? [`ambient: ${ambient}`] : []),
+    ...(lighting.visibility !== undefined && lighting.visibility !== DEFAULT_VISIBILITY ? [`visibility: ${lighting.visibility}`] : []),
+    ...(lighting.lights ?? []).map((l) => `light: ${lightText(l)}`),
     'map:',
     ...rows,
   ].join('\n') + '\n';
