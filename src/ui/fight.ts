@@ -1,9 +1,11 @@
-// The fight's HTML layer: the timeline of who acts next along the top, a tag over each
-// enemy (name, morale, turn gauge, a marker on the one you're aiming at), your own gauge
-// under your morale, and the command menu: Attack (then pick who), Defend, Flee.
+// The fight's HTML layer: the timeline of who acts next along the top, your own gauge
+// under your morale, and the command menu: Attack (then pick who), Defend, Flee. Nothing
+// is drawn over the enemies: while you pick who to hit, the others dim, and the menu names
+// the one you're aiming at.
 //
 // Keys: W/S (or up/down) move through the commands, A/D or Q/E (left/right) pick a target,
-// F or Enter chooses, Esc or Space goes back from picking a target. Everything is clickable too.
+// F or Enter chooses, Esc or Space goes back from picking a target. Clicking a command
+// chooses it; clicking an enemy, when it's your turn, attacks her.
 
 import { SPRITES } from '../game/content';
 import type { Fight } from '../game/fight';
@@ -25,8 +27,7 @@ export function resetFightUi() {
   menu.target = 0;
   wasReady = false;
   $('tl').innerHTML = '';
-  $('bars').innerHTML = '';
-  tags.clear();
+  delete $('tl').dataset.k;
 }
 
 function choose(f: Fight, c: Command) {
@@ -60,8 +61,8 @@ export function fightKey(f: Fight, k: string) {
   } else if (k === 'esc' || k === 'b') menu.step = 'command';
 }
 
-/** Clicks on the menu and on enemy tags. Set up once. */
-export function wireFightUi(fight: () => Fight | null) {
+/** Clicks on the menu and on the enemies. Set up once. */
+export function wireFightUi(fight: () => Fight | null, view: View, canvas: HTMLElement) {
   $('fmenu').addEventListener('click', (ev) => {
     const f = fight();
     const b = (ev.target as HTMLElement).closest('button');
@@ -72,19 +73,17 @@ export function wireFightUi(fight: () => Fight | null) {
       choose(f, b.dataset.cmd as Command);
     } else if (b.dataset.back) menu.step = 'command';
   });
-  $('bars').addEventListener('click', (ev) => {
+  canvas.addEventListener('click', (ev) => {
     const f = fight();
-    const tag = (ev.target as HTMLElement).closest<HTMLElement>('.ftag');
-    if (!f || !tag || !f.ready) return;
-    const id = Number(tag.dataset.id);
-    // Clicking an enemy attacks her straight away.
+    if (!f?.ready) return;
+    const r = canvas.getBoundingClientRect();
+    const id = view.spriteAt(ev.clientX - r.left, ev.clientY - r.top);
+    if (id === null || !f.foe(id)) return;
     menu.step = 'command';
     menu.cmd = 0;
     f.attack(id);
   });
 }
-
-const tags = new Map<number, HTMLElement>();
 
 /** Draw the fight's interface for this frame. */
 export function renderFight(f: Fight, view: View) {
@@ -96,7 +95,8 @@ export function renderFight(f: Fight, view: View) {
   }
   wasReady = ready;
   if (menu.target >= f.foes.length) menu.target = Math.max(0, f.foes.length - 1);
-  const targetId = ready && menu.step === 'target' ? f.foes[menu.target]?.id : undefined;
+  const target = ready && menu.step === 'target' ? f.foes[menu.target] : undefined;
+  view.highlight(target?.id ?? null);
 
   // Your gauge, under your morale.
   ($('atb') as HTMLElement).style.width = `${f.playerGauge * 100}%`;
@@ -107,40 +107,12 @@ export function renderFight(f: Fight, view: View) {
   m.hidden = !ready;
   m.dataset.step = menu.step;
   m.querySelectorAll<HTMLButtonElement>('button[data-cmd]').forEach((b, i) => b.classList.toggle('sel', menu.step === 'command' && i === menu.cmd));
-  $('fprompt').textContent = menu.step === 'target' ? 'Who? A/D to pick, F to hit, Esc back' : 'Your turn! W/S, then F';
-
-  // A tag over each enemy.
-  const live = new Set<number>();
-  for (const q of f.foes) {
-    live.add(q.id);
-    let el = tags.get(q.id);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'ftag';
-      el.dataset.id = String(q.id);
-      el.innerHTML = '<b class="nm"></b><span class="bar hp"><i></i></span><span class="bar atb"><i></i></span><span class="aim">▼</span>';
-      el.querySelector('.nm')!.textContent = q.name;
-      $('bars').append(el);
-      tags.set(q.id, el);
-    }
-    (el.querySelector('.hp i') as HTMLElement).style.width = `${(q.morale / q.maxMorale) * 100}%`;
-    (el.querySelector('.atb i') as HTMLElement).style.width = `${q.gauge * 100}%`;
-    el.classList.toggle('target', q.id === targetId);
-    el.classList.toggle('clickable', ready);
-    const head = view.headOnScreen(q.id);
-    el.hidden = !head;
-    if (head) el.style.transform = `translate(${Math.round(head.x)}px, ${Math.round(head.y)}px) translate(-50%, -100%)`;
-  }
-  for (const [id, el] of tags) {
-    if (!live.has(id)) {
-      el.remove();
-      tags.delete(id);
-    }
-  }
+  const prompt = target ? `Hit ${target.name}? A/D to pick, F to hit, Esc back` : 'Your turn! W/S, then F';
+  if ($('fprompt').textContent !== prompt) $('fprompt').textContent = prompt;
 
   // The timeline: who acts next, left to right.
   const turns = f.timeline(8);
-  const key = turns.map((t) => (t.who === 'player' ? 'p' : t.id)).join(',') + (ready ? '!' : '');
+  const key = turns.map((t) => (t.who === 'player' ? 'p' : t.id)).join(',');
   const tl = $('tl');
   if (tl.dataset.k !== key) {
     tl.dataset.k = key;

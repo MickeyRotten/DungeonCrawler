@@ -7,7 +7,7 @@ import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
 import { flash, pop, renderHud, showEnd, swing } from './ui/hud';
 import { fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
-import { FIGHT_PLAYER, fightRoom, foeEntities } from './game/fight';
+import { FIGHT_PLAYER, FIGHT_SCALE, fightRoom, foeEntities } from './game/fight';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
 
@@ -102,6 +102,7 @@ function showFight() {
   resetFightUi();
   view.buildWorld(fightRoom(game.s.level.tileset), []);
   view.clearSprites();
+  view.setSpriteScale(FIGHT_SCALE);
   view.syncSprites(foeEntities(f));
   // Stand a little back from the middle of the near row, to see the whole room.
   view.snap(FIGHT_PLAYER.x, FIGHT_PLAYER.z + 0.3, 0);
@@ -115,6 +116,8 @@ function showFloor() {
   queued = null;
   view.buildWorld(game.s.level, game.s.entities);
   view.clearSprites();
+  view.setSpriteScale(1);
+  view.highlight(null);
   view.syncSprites(game.s.entities);
   view.snap(p.x, p.z, game.s.yaw);
   renderHud(game.s);
@@ -185,7 +188,7 @@ for (const id of ['pad', 'mapbar']) {
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));
 document.getElementById('again')!.addEventListener('click', start);
 
-wireFightUi(() => game.s.fight);
+wireFightUi(() => game.s.fight, view, document.getElementById('gl')!);
 
 let last = 0;
 function frame(ts: number) {
@@ -213,4 +216,4 @@ requestAnimationFrame(frame);
 if (import.meta.hot) import.meta.hot.on('content-changed', () => location.reload());
 
 // Development only: lets test scripts reach the game from the browser console.
-if (import.meta.env.DEV) Object.assign(window, { game });
+if (import.meta.env.DEV) Object.assign(window, { game, view });

@@ -236,14 +236,24 @@ export function fightRoom(tileset: string): Level {
   return { name: 'Fight', facing: 0, tileset, width, height, floor, entities: [], notes: [], exits: [], climbs: [] };
 }
 
-/** How far down the room the enemies stand (the far row of floor is z = 1). */
-const FOE_ROW = 1.6;
+/** In a fight the enemies are drawn this many times their size, to fill the view. */
+export const FIGHT_SCALE = 1.4;
+
+/**
+ * Where each spot (left, middle, right) stands in the room: close to the player and drawn
+ * big, the outer two a little in from the walls so they stay on screen. With three, the
+ * middle one stands a step back, so where the pictures overlap she is clearly behind.
+ */
+function spotAt(spot: number, crowd: number): { x: number; z: number } {
+  const x = [1.3, 2, 2.7][spot];
+  const z = spot === 1 && crowd === 3 ? 1.65 : 1.9;
+  return { x, z };
+}
 
 /** Where the player stands in the fight room, facing north (yaw 0). */
 export const FIGHT_PLAYER = { x: 2, z: 3 };
 
 /** The enemies in the fight room, as entities for the view to draw. */
 export function foeEntities(f: Fight): Entity[] {
-  // A little in front of the far row, so they fill more of the view.
-  return f.foes.map((q) => ({ id: q.id, kind: q.kind, x: 1 + q.spot, z: FOE_ROW }));
+  return f.foes.map((q) => ({ id: q.id, kind: q.kind, ...spotAt(q.spot, f.foes.length) }));
 }

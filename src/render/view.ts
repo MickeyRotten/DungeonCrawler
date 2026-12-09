@@ -61,6 +61,10 @@ export class View {
   /** One material per tileset atlas, made when a floor first needs it. */
   private atlases = new Map<string, THREE.MeshBasicMaterial>();
   private anim: CamAnim | null = null;
+  /** Every sprite is drawn this many times her size (bigger in a fight). */
+  private spriteScale = 1;
+  /** While set, every other sprite is dimmed: the one being aimed at. */
+  private highlighted: number | null = null;
   private pose = { x: 0, z: 0, yaw: 0 };
 
   constructor(canvas: HTMLCanvasElement, container: HTMLElement) {
@@ -99,13 +103,13 @@ export class View {
    */
   headOnScreen(id: number): { x: number; y: number } | null {
     const s = this.sprites.get(id);
-    return s ? this.onScreen(s, SPRITES[s.kind]!.height + 0.06) : null;
+    return s ? this.onScreen(s, this.heightOf(s.kind) + 0.06) : null;
   }
 
   /** Where a point on an enemy is on screen, as a share of her height (0 feet, 1 head top). */
   bodyOnScreen(id: number, share: number): { x: number; y: number } | null {
     const s = this.sprites.get(id);
-    return s ? this.onScreen(s, SPRITES[s.kind]!.height * share) : null;
+    return s ? this.onScreen(s, this.heightOf(s.kind) * share) : null;
   }
 
   private onScreen(s: SpriteData, y: number): { x: number; y: number } | null {
@@ -272,7 +276,7 @@ export class View {
 
   private sizeSprites() {
     for (const s of this.sprites.values()) {
-      const h = SPRITES[s.kind]!.height;
+      const h = this.heightOf(s.kind);
       const a = this.aspects.get(s.kind) ?? 1;
       s.mesh.scale.set(h * a, h, 1);
       if (s.breath) s.breath.u.uAspect.value = a;
@@ -282,6 +286,39 @@ export class View {
   clearSprites() {
     for (const s of this.sprites.values()) this.scene.remove(s.mesh);
     this.sprites.clear();
+  }
+
+  /** How tall a sprite stands, in tiles, as drawn now. */
+  private heightOf(kind: string): number {
+    return SPRITES[kind]!.height * this.spriteScale;
+  }
+
+  /** Draw every sprite `k` times her size (1 on the map). */
+  setSpriteScale(k: number) {
+    this.spriteScale = k;
+    this.sizeSprites();
+  }
+
+  /** Dim every sprite but this one (null: none dimmed). */
+  highlight(id: number | null) {
+    this.highlighted = id;
+  }
+
+  /** How bright a sprite is drawn now: the one aimed at pulses brighter, the rest dim. */
+  private lit(id: number, now: number): number {
+    if (this.highlighted === null) return 1;
+    return this.highlighted === id ? 1.15 + 0.2 * Math.sin(now / 160) : 0.25;
+  }
+
+  /** The sprite under a point of the view (CSS pixels from its top left), if any. */
+  spriteAt(x: number, y: number): number | null {
+    const el = this.renderer.domElement;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2), this.camera);
+    const hits = ray.intersectObjects([...this.sprites.values()].map((s) => s.mesh));
+    if (!hits.length) return null;
+    for (const [id, s] of this.sprites) if (s.mesh === hits[0].object) return id;
+    return null;
   }
 
   /** Flash and shake a sprite that was hit; strength 0–1 (a parry is a small one). */
@@ -377,16 +414,16 @@ export class View {
           oz = s.lunge.dz * b;
         }
       }
-      const h = SPRITES[s.kind]!.height;
+      const h = this.heightOf(s.kind);
       if (s.breath) this.breathe(s, s.bx + ox, s.bz + oz, dt, now);
       s.mesh.rotation.set(0, this.pose.yaw, 0);
       s.mesh.position.set(s.bx + ox, h / 2, s.bz + oz);
       if (s.shake > 0) {
         s.shake = Math.max(0, s.shake - dt * 5);
         s.mesh.position.x += Math.sin(now / 18) * 0.025 * s.shake;
-        s.mesh.material.color.setScalar(1 + s.shake);
+        s.mesh.material.color.setScalar(this.lit(e.id, now) + s.shake);
       } else {
-        s.mesh.material.color.setScalar(1);
+        s.mesh.material.color.setScalar(this.lit(e.id, now));
       }
     }
 
