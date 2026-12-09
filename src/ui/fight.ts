@@ -1,7 +1,7 @@
 // The fight's HTML layer: the timeline of who acts next along the top, your own gauge
 // under your morale, and the command menu: Attack (then pick who), Defend, Flee. Nothing
-// is drawn over the enemies: while you pick who to hit, the others dim, and the menu names
-// the one you're aiming at.
+// is drawn over the enemies, except while you pick who to hit: an arrow bobs over her
+// head, the others dim, and the menu names her.
 //
 // Keys: W/S (or up/down) move through the commands, A/D or Q/E (left/right) pick a target,
 // F or Enter chooses, Esc or Space goes back from picking a target. Clicking a command
@@ -97,6 +97,12 @@ export function renderFight(f: Fight, view: View) {
   if (menu.target >= f.foes.length) menu.target = Math.max(0, f.foes.length - 1);
   const target = ready && menu.step === 'target' ? f.foes[menu.target] : undefined;
   view.highlight(target?.id ?? null);
+
+  // The arrow over the one you're aiming at.
+  const aim = $('aim');
+  const head = target ? view.bodyOnScreen(target.id, 0.9) : null;
+  aim.hidden = !head;
+  if (head) aim.style.transform = `translate(${Math.round(head.x)}px, ${Math.round(head.y)}px) translate(-50%, -100%)`;
 
   // Your gauge, under your morale.
   ($('atb') as HTMLElement).style.width = `${f.playerGauge * 100}%`;

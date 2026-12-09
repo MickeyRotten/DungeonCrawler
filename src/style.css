@@ -65,6 +65,13 @@ body { display: grid; place-items: center; }
 .btn { min-height: 44px; margin-top: 12px; padding: 6px 18px; border: 3px solid #fff; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; }
 .btn:focus-visible, .pad button:focus-visible, .mapbtns button:focus-visible { outline: 3px solid #aaa; outline-offset: 2px; }
 
+/* The arrow over the enemy you're aiming at: white with a black outline, bobbing. */
+.aim { position: absolute; left: 0; top: 0; z-index: 1; width: 44px; pointer-events: none; will-change: transform; }
+.aim[hidden] { display: none; }
+.aim svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(3px 3px 0 #000); animation: aim .45s ease-in-out infinite alternate; }
+.aim path { fill: #fff; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+@keyframes aim { from { transform: translateY(-6px); } to { transform: translateY(2px); } }
+
 /* The timeline along the top: who acts next, left to right. */
 .tl { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 5px 8px; border: 3px solid #000; border-radius: 10px; background: #fff; color: #000; box-shadow: 4px 4px 0 #000; }
 .fighting .tl { display: flex; }
