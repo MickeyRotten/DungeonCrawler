@@ -2,6 +2,7 @@
 // size. Save writes src/data/npcs.json. Her lines and what she does stay in the game's code.
 
 import { picker } from './art';
+import { breathEditor } from './breath';
 import { el, field, problemList, roster } from './forms';
 import { ENEMY_LIMITS, npcProblems } from './game-data';
 import { changed, live, registerDataPage, saveData, say } from './store';
@@ -51,6 +52,14 @@ function form() {
     height: () => n.height,
     onError: say,
   });
+  const breath = breathEditor({
+    img: () => n.img,
+    value: () => n.breath,
+    set: (b) => {
+      n.breath = b;
+      touch();
+    },
+  });
   const size = el('input', { type: 'range', min: String(ENEMY_LIMITS.height.min), max: String(ENEMY_LIMITS.height.max), step: '0.05', value: String(n.height) });
   const shown = el('span', { textContent: String(n.height) });
   size.addEventListener('input', () => {
@@ -64,6 +73,7 @@ function form() {
       el('div', {},
         field('Name', name, 'Shown in the dialogue box and in what she says.'),
         el('div', { className: 'field' }, el('label', { textContent: 'Size' }), el('div', { className: 'inline' }, size, shown), el('small', { textContent: 'How tall she stands: 1 is the full height of the corridor.' })),
+        el('div', { className: 'field' }, el('label', { textContent: 'Breathing' }), breath.el, el('small', { textContent: 'The red ovals are the parts of her chest that grow and rise as she breathes in; the faint outline round each is how far the picture around it gives way. Click one to pick it, drag it to move it, drag its white handles to make it wider or taller. Up to 4 ovals. Strength is how deeply she breathes, Jiggle how much they wobble when she moves or is hit; 0 turns either off.' })),
       ),
       el('div', {}, el('div', { className: 'field' }, el('label', { textContent: 'Picture' }), art.el, el('small', { textContent: 'Also used in the dialogue box.' }))),
     ),

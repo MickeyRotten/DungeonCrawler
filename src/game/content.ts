@@ -1,6 +1,7 @@
 // Game content: enemy stats, sprite sizes and every line of text, kept apart from the code.
 
-import { ENEMY_DATA, NPC_DATA } from '../data/data';
+import { ENEMY_DATA, NPC_DATA, type BreathDef } from '../data/data';
+import { DEFAULT_BREATH } from '../render/breath';
 import type { EntityKind } from '../world/level';
 
 /** Stats, pictures and lines for every enemy, from src/data/enemies.json (edit them in the level editor). */
@@ -12,10 +13,15 @@ export function isEnemy(kind: EntityKind): kind is EnemyKind {
   return Object.hasOwn(ENEMIES, kind);
 }
 
-/** Sprite image and height in tiles for each kind that is drawn as a paper doll. */
-export const SPRITES: Record<string, { img: string; height: number }> = {
+/**
+ * Sprite image and height in tiles for each kind that is drawn as a paper doll, and for
+ * the people (enemies and NPCs) where her chest is, so she breathes. Chests don't breathe.
+ */
+export const SPRITES: Record<string, { img: string; height: number; breath?: BreathDef }> = {
   chest: { img: 'img/chest.png', height: 0.46 },
-  ...Object.fromEntries(Object.entries({ ...ENEMY_DATA, ...NPC_DATA }).map(([k, d]) => [k, { img: d.img, height: d.height }])),
+  ...Object.fromEntries(
+    Object.entries({ ...ENEMY_DATA, ...NPC_DATA }).map(([k, d]) => [k, { img: d.img, height: d.height, breath: d.breath ?? DEFAULT_BREATH }]),
+  ),
 };
 
 /** Varena, the guide at the start. Her name and picture come from src/data/npcs.json. */

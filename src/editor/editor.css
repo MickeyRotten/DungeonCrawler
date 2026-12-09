@@ -93,6 +93,15 @@ input[type='number'] { width: 4.2em; }
 button.danger { border-color: var(--bad); color: var(--bad); }
 
 /* Picture chooser. A sprite stands on the floor of a corridor-sized box. */
+.breathedit { display: flex; flex-direction: column; gap: 6px; }
+.breathedit .tuning { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--d); border-radius: 8px; }
+.breathedit .tuning[hidden] { display: none; }
+.breathedit .tunerow { display: flex; flex-direction: column; gap: 2px; }
+.breathedit .tunehead { display: flex; justify-content: space-between; gap: 8px; }
+.breathedit .tunerow input[type='range'] { width: 100%; }
+.breathedit button { white-space: nowrap; }
+.breathedit .tuning button { align-self: flex-start; }
+.breathview { background: #111; border: 2px solid var(--d); border-radius: 8px; cursor: crosshair; touch-action: none; align-self: flex-start; }
 .picker { display: flex; flex-direction: column; gap: 6px; }
 .pview { width: 200px; height: 200px; border: 2px solid var(--d); border-radius: 8px; overflow: hidden; }
 .picker.sprite .pview {

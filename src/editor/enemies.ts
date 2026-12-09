@@ -2,6 +2,7 @@
 // lines, make new ones and delete ones no level uses. Save writes src/data/enemies.json.
 
 import { picker } from './art';
+import { breathEditor } from './breath';
 import { el, field, numberBox, problemList, roster } from './forms';
 import { ENEMY_LIMITS, RESERVED_CHARS, enemyProblems, type EnemyDef } from './game-data';
 import { levelsUsing, renameLetters } from './levels';
@@ -79,6 +80,14 @@ function form() {
     height: () => e.height,
     onError: say,
   });
+  const breath = breathEditor({
+    img: () => e.img,
+    value: () => e.breath,
+    set: (b) => {
+      e.breath = b;
+      touch();
+    },
+  });
   const size = el('input', { type: 'range', min: String(ENEMY_LIMITS.height.min), max: String(ENEMY_LIMITS.height.max), step: '0.05', value: String(e.height) });
   const sizeNum = numberBox(() => e.height, () => {}, { ...ENEMY_LIMITS.height, step: 0.05 });
   const setSize = (v: number) => {
@@ -118,6 +127,7 @@ function form() {
         field('Letter on the level map', char, `One letter or digit, different from everyone else's. ${RESERVED_CHARS.join(' ')} are taken by the map itself. Changing it updates your levels when you save.`),
         el('div', { className: 'field' }, el('label', { textContent: 'Picture' }), art.el, el('small', { textContent: 'A PNG with a see-through background looks best. The box shows her in a corridor.' })),
         el('div', { className: 'field' }, el('label', { textContent: 'Size' }), el('div', { className: 'inline' }, size, sizeNum), el('small', { textContent: 'How tall she stands: 1 is the full height of the corridor.' })),
+        el('div', { className: 'field' }, el('label', { textContent: 'Breathing' }), breath.el, el('small', { textContent: 'The red ovals are the parts of her chest that grow and rise as she breathes in; the faint outline round each is how far the picture around it gives way. Click one to pick it, drag it to move it, drag its white handles to make it wider or taller. Up to 4 ovals. Strength is how deeply she breathes, Jiggle how much they wobble when she moves or is hit; 0 turns either off.' })),
       ),
       el('div', {},
         ...NUMBERS.map((n) => {

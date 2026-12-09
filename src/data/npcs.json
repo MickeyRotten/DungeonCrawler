@@ -2,7 +2,25 @@
   "varena": {
     "name": "Varena",
     "char": "V",
-    "img": "img/varena.png",
-    "height": 0.9
+    "img": "img/sprite_00010.png",
+    "height": 0.9,
+    "breath": {
+      "amount": 0.8,
+      "jiggle": 1,
+      "areas": [
+        {
+          "x": 0.463,
+          "y": 0.39,
+          "w": 0.067,
+          "h": 0.064
+        },
+        {
+          "x": 0.561,
+          "y": 0.39,
+          "w": 0.067,
+          "h": 0.064
+        }
+      ]
+    }
   }
 }

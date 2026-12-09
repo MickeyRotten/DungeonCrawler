@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { SPRITES } from '../game/content';
 import { TILESET_DATA, TILE_SLOTS, defaultTileset, type TileSlot } from '../data/data';
 import { cellUV } from './atlas';
+import { BREATH_GLSL, BREATH_UNIFORMS, Jiggle, MAX_AREAS, breathAt, tuningOf } from './breath';
+import type { BreathTuning } from '../data/data';
 import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor, stairsWay } from '../world/level';
 
@@ -27,6 +29,17 @@ interface SpriteData {
   bz: number;
   shake: number;
   lunge: { t: number; dx: number; dz: number } | null;
+  /**
+   * Her breathing shader's values (see BREATH_UNIFORMS), where in the breath she starts,
+   * her jiggle, and where she was and how fast she went last frame (to feel her speed change).
+   */
+  breath: {
+    u: Record<string, { value: unknown }>;
+    phase: number;
+    tune: BreathTuning;
+    jiggle: Jiggle;
+    last: { x: number; z: number; vx: number; vz: number } | null;
+  } | null;
 }
 
 interface CamAnim {
@@ -215,12 +228,39 @@ export class View {
       if (!tex) continue;
       live.add(e.id);
       if (this.sprites.has(e.id)) continue;
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.45 }),
-      );
+      const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.45 });
+      const def = SPRITES[kind]!.breath;
+      let breath: SpriteData['breath'] = null;
+      if (def && (def.amount > 0 || def.jiggle > 0) && def.areas.length) {
+        const areas = def.areas.slice(0, MAX_AREAS);
+        const tune = tuningOf(def);
+        // Each one starts at her own point in the breath, so they don't breathe in step.
+        breath = {
+          u: {
+            uAreas: { value: Array.from({ length: MAX_AREAS }, (_, i) => (areas[i] ? new THREE.Vector4(areas[i].x, areas[i].y, areas[i].w, areas[i].h) : new THREE.Vector4())) },
+            uAreaCount: { value: areas.length },
+            uAspect: { value: 1 },
+            uBreathAmt: { value: 0 },
+            uJiggle: { value: new THREE.Vector2() },
+            uTune: { value: new THREE.Vector3(tune.swell, tune.lift, tune.reach) },
+          },
+          phase: Math.random(),
+          tune,
+          jiggle: new Jiggle(),
+          last: null,
+        };
+        const u = breath.u;
+        material.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, u);
+          shader.fragmentShader = shader.fragmentShader
+            .replace('void main() {', `${BREATH_UNIFORMS}\nvoid main() {`)
+            .replace('#include <map_fragment>', BREATH_GLSL);
+        };
+        material.customProgramCacheKey = () => 'breath';
+      }
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
       this.scene.add(mesh);
-      this.sprites.set(e.id, { mesh, kind, bx: e.x, bz: e.z, shake: 0, lunge: null });
+      this.sprites.set(e.id, { mesh, kind, bx: e.x, bz: e.z, shake: 0, lunge: null, breath });
     }
     for (const [id, s] of this.sprites) {
       if (!live.has(id)) {
@@ -236,6 +276,7 @@ export class View {
       const h = SPRITES[s.kind]!.height;
       const a = this.aspects.get(s.kind) ?? 1;
       s.mesh.scale.set(h * a, h, 1);
+      if (s.breath) s.breath.u.uAspect.value = a;
     }
   }
 
@@ -247,12 +288,36 @@ export class View {
   /** Flash and shake a sprite that was hit; strength 0–1 (a parry is a small one). */
   strike(id: number, strength = 1) {
     const s = this.sprites.get(id);
-    if (s) s.shake = strength;
+    if (!s) return;
+    s.shake = strength;
+    // A blow jolts her: her chest bounces, a little to one side or the other.
+    const j = SPRITES[s.kind]!.breath?.jiggle ?? 0;
+    if (s.breath && j > 0) s.breath.jiggle.kick((Math.random() - 0.5) * 6 * strength, 6 * strength, j, s.breath.tune);
   }
 
   lunge(id: number, dx: number, dz: number) {
     const s = this.sprites.get(id);
     if (s) s.lunge = { t: 0, dx, dz };
+  }
+
+  /** Her breath and jiggle this frame, now that she stands at (x, z). */
+  private breathe(s: SpriteData, x: number, z: number, dt: number, now: number) {
+    const b = s.breath!;
+    const def = SPRITES[s.kind]!.breath!;
+    b.u.uBreathAmt.value = breathAt(now / 1000, b.phase, b.tune) * def.amount;
+    if (dt <= 0) return;
+    const vx = b.last ? (x - b.last.x) / dt : 0;
+    const vz = b.last ? (z - b.last.z) / dt : 0;
+    if (b.last && def.jiggle > 0) {
+      const dvx = vx - b.last.vx;
+      const dvz = vz - b.last.vz;
+      // The camera's right, so a step to her side sways her chest across the screen.
+      const side = dvx * Math.cos(this.pose.yaw) - dvz * Math.sin(this.pose.yaw);
+      b.jiggle.kick(side, Math.hypot(dvx, dvz), def.jiggle, b.tune);
+    }
+    b.last = { x, z, vx, vz };
+    b.jiggle.step(dt, b.tune);
+    (b.u.uJiggle.value as THREE.Vector2).set(b.jiggle.x, b.jiggle.y);
   }
 
   // ---------- camera ----------
@@ -313,6 +378,7 @@ export class View {
         }
       }
       const h = SPRITES[s.kind]!.height;
+      if (s.breath) this.breathe(s, s.bx + ox, s.bz + oz, dt, now);
       s.mesh.rotation.set(0, this.pose.yaw, 0);
       s.mesh.position.set(s.bx + ox, h / 2, s.bz + oz);
       if (s.shake > 0) {

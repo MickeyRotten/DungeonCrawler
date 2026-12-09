@@ -13,12 +13,13 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 ## What is here so far
 
 - `src/main.ts` – starts the game and connects the pieces below.
-- `src/data/` – the game's editable content as plain data files: `enemies.json` (every enemy's name, map letter, picture, size, numbers and lines), `npcs.json` (Varena's name, picture and size), `blocks.json` (the 3 × 3 blocks levels are drawn with) and `tilesets.json` (each tileset's wall, floor and ceiling pictures, and its atlas). The editor writes them; `data.ts` holds the rules they must follow.
+- `src/data/` – the game's editable content as plain data files: `enemies.json` (every enemy's name, map letter, picture, size, breathing, numbers and lines), `npcs.json` (Varena's name, picture, size and breathing), `blocks.json` (the 3 × 3 blocks levels are drawn with) and `tilesets.json` (each tileset's wall, floor and ceiling pictures, and its atlas). The editor writes them; `data.ts` holds the rules they must follow.
 - `src/world/catalog.ts` – the blocks levels are built from (from `blocks.json`, turned any way), and the list of things that can stand on a map (player start, stairs, chests, plus every enemy and person from `src/data/`). The game and the editor both read it.
 - `src/world/level.ts` – the tile map: reads and writes level files and works out walking distances.
 - `editor.html`, `src/editor/` – the editor (see below). It only runs with the dev server and isn't part of the built game.
 - `src/game/` – game rules (walking, fighting, enemy AI, what you have seen) and all text and numbers (`content.ts`).
 - `src/render/view.ts` – the three.js view: corridors and paper-doll sprites. Each floor's walls, floor and ceiling are one mesh cut from its tileset's atlas, so the whole floor is drawn in one go.
+- `src/render/breath.ts` – breathing and jiggle: a warp of a sprite's picture inside the ovals marked on her chest, used by both the game's shader and the editor's preview.
 - `src/render/atlas.ts` – how a tileset's atlas is laid out, and how the editor makes it.
 - `src/ui/hud.ts` – morale, message log, dialogue, the map, pop-up words and end screen.
 - `src/ui/bars.ts` – the enemies' attack bars.
@@ -66,12 +67,14 @@ Starts the same dev server and opens the editor (http://localhost:5173/editor.ht
 - Levels keep their tiles, not which block they came from. So if you change the shape of a block a level uses (or delete it), those spots show as problems on the Levels page until you redraw them; the page tells you which levels use a block before you do. New blocks show up in the Levels palette at once. Save blocks writes `src/data/blocks.json`.
 
 **Enemies**
-- Pick an enemy on the left to change her name, map letter, picture, size, fighting numbers (morale, damage, wind-up, parry window, shortest and longest pause, stagger pips, whether she's kickable, step time) and lines. Each box says what it does.
+- Pick an enemy on the left to change her name, map letter, picture, size, fighting numbers (morale, damage, wind-up, parry window, shortest and longest pause, stagger pips, whether she's kickable, step time), lines and breathing (see below). Each box says what it does.
 - New enemy makes one, starting as a copy of the one selected. Delete only works once no level uses her.
 - Changing a letter changes it in every level file too, when you save.
 - Anything wrong (a letter that's taken, a number out of range) is listed in red, and Save waits until it's fixed. Save enemies writes `src/data/enemies.json`.
 
-**NPCs:** Varena's name, picture and size. Her new name is used in the dialogue box and in what she says.
+**NPCs:** Varena's name, picture, size and breathing. Her new name is used in the dialogue box and in what she says.
+
+**Breathing** (on the Enemies and NPCs pages): her picture, breathing and jiggling as she will in the game. The red ovals (up to 4) mark the parts of her chest that grow and rise as she breathes in; the faint outline round each is how far the picture around it gives way. Click an oval to pick it, drag it to move it, drag its white handles to make it wider or taller; Add oval, Copy (a copy beside it, for a pair) and Remove. Strength is how deeply she breathes, Jiggle how much the ovals wobble when she moves or is hit (Bump her tries it); 0 turns either off. Advanced shows the fine-tuning: breath length, growth, lift, reach, and the jiggle's speed, settling, kick and biggest swing. Only values changed from the default are saved. Where ovals overlap, their movements are averaged, not added.
 
 **Tiles:** tilesets. Each level picks one. Pick a tileset on the left to change its name and its pictures for walls, floor, ceiling, stairs down (drawn on the stairs' floor tile, turned so you walk in from its bottom edge) and the steps of stairs up (the floor and ceiling previews show the picture repeated, as in the game). `public/img/stairs-down.jpg` is a stand-in until there's proper art. New tileset starts as a copy of the one selected; Delete only works once no level uses it. Save tilesets writes `src/data/tilesets.json` and, for each tileset whose pictures changed (or whose atlas is out of date, say after a new kind of tile is added), makes its **atlas**: all its pictures in one image in `public/tilesets/`, which the game draws with. The page shows the atlas. Levels that name no tileset use the first one.
 
