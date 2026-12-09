@@ -138,14 +138,6 @@ function show(el: HTMLElement, text: string, ms: number) {
   timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
 }
 
-export function swing() {
-  const sw = $('sword');
-  sw.classList.remove('swing');
-  void sw.getBoundingClientRect();
-  sw.classList.add('swing');
-  setTimeout(() => sw.classList.remove('swing'), 180);
-}
-
 export function showEnd(win: boolean | null) {
   const over = $('over');
   if (win === null) {

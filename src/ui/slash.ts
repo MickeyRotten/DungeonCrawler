@@ -1,5 +1,5 @@
-// A quick slash mark drawn across an enemy when the sword hits her. The sword itself only
-// nudges, so this is what sells the attack:
+// A quick slash mark drawn across an enemy when the player hits her. This is what sells
+// the attack:
 //   hit        white
 //   staggered  long and white, with a glow
 // Driven here frame by frame, so it also shows with "reduce motion" on.

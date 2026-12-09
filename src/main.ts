@@ -5,7 +5,7 @@ import { blockErrors, firstFloor, parseLevel, type Level } from './world/level';
 import { View } from './render/view';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
-import { flash, pop, renderHud, showEnd, swing } from './ui/hud';
+import { flash, pop, renderHud, showEnd } from './ui/hud';
 import { fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
 import { FIGHT_PLAYER, FIGHT_SCALE, fightRoom, foeEntities } from './game/fight';
 import { PLAYTEST_KEY } from './editor/playtest';
@@ -66,7 +66,6 @@ const game: Game = new Game(floors[startFloor], {
     flash(true);
   },
   struck: (id, damage) => {
-    swing();
     view.strike(id);
     slash(view, id, 'hit');
     damageNumber(view, id, damage, 'hit');

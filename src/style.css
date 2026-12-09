@@ -15,10 +15,6 @@ body { display: grid; place-items: center; }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
 .flash.on { opacity: .55; transition: none; }
 .flash.big { opacity: 1; transition: none; }
-/* Sword in the right hand: the arm comes in from the bottom-right corner. An attack only
-   nudges it forward; the slash drawn across the enemy shows the hit. */
-.sword { position: absolute; right: -3%; bottom: -10%; width: 29cqw; transform-origin: 90% 100%; transform: rotate(4deg); transition: transform .14s ease-out, opacity .2s; pointer-events: none; user-select: none; }
-.sword.swing { transform: translate(-6%, -5%) rotate(-5deg); transition: transform .05s ease-out; }
 .comp { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 2px 14px; border: 3px solid #000; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .06em; }
 
 .hud { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-top: 4px solid #fff; background: #111; }
@@ -50,7 +46,7 @@ body { display: grid; place-items: center; }
   .pad { display: grid; }
   .mapbtns { display: flex; }
 }
-.map-open .pad, .map-open .sword, .map-open .comp { display: none; }
+.map-open .pad, .map-open .comp { display: none; }
 
 .dlg { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(92%, 620px); display: none; gap: 14px; align-items: flex-end; padding: 12px 14px; border: 4px solid #000; border-radius: 12px; background: #fff; color: #000; box-shadow: 6px 6px 0 #000; }
 .dlg.on { display: flex; }
@@ -113,7 +109,7 @@ body { display: grid; place-items: center; }
 .dmg.staggered { color: #fff; font-size: 64px; -webkit-text-stroke-width: 4px; text-shadow: 4px 4px 0 #000; }
 .map-open .dmgs { display: none; }
 
-/* Slash across an enemy when the sword hits (moved by src/ui/slash.ts). */
+/* Slash across an enemy when the player hits (moved by src/ui/slash.ts). */
 .slash { position: absolute; left: 0; top: 0; aspect-ratio: 200 / 40; filter: drop-shadow(3px 3px 0 #000); height: auto; pointer-events: none; will-change: transform, opacity; }
 .slash svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .slash path { fill: #fff; stroke: #000; stroke-width: 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
