@@ -34,8 +34,9 @@
         "jiggleMax": 0.2
       }
     },
-    "morale": 14,
+    "morale": 8,
     "damage": 3,
+    "speed": 8,
     "attackTime": 0.35,
     "parryWindow": 0.15,
     "pauseMin": 0.6,
@@ -73,8 +74,9 @@
         }
       ]
     },
-    "morale": 12,
+    "morale": 10,
     "damage": 2,
+    "speed": 6,
     "attackTime": 0.5,
     "parryWindow": 0.15,
     "pauseMin": 1.2,

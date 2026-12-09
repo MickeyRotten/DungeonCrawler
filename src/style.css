@@ -46,7 +46,6 @@ body { display: grid; place-items: center; }
 
 .pad { position: absolute; left: 12px; bottom: 12px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; }
 .pad button { height: 52px; border: 3px solid #000; border-radius: 10px; background: #fffd; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 20px; }
-.pad .f { background: #fff; }
 @media (pointer: coarse) {
   .pad { display: grid; }
   .mapbtns { display: flex; }
@@ -66,67 +65,57 @@ body { display: grid; place-items: center; }
 .btn { min-height: 44px; margin-top: 12px; padding: 6px 18px; border: 3px solid #fff; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; }
 .btn:focus-visible, .pad button:focus-visible, .mapbtns button:focus-visible { outline: 3px solid #aaa; outline-offset: 2px; }
 
-/* Kick (Space): a boot thrusts up from below the view and drops away. */
-.kick { position: absolute; left: 50%; bottom: 0; width: 23cqw; transform: translate(-50%, 105%); transition: transform .14s ease-in; pointer-events: none; user-select: none; }
-.kick.on { transform: translate(-50%, 30%); transition: transform .06s ease-out; }
-/* While the enemy in front is staggered the sword glows: hits deal triple. */
-.sword.big { filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px #fff); }
-
-/* Enemy attack bars. The hatched end is the parry window; the pips below count parries toward a stagger. */
+/* Fights: tags over the enemies (name, morale, turn gauge, a marker on the target). */
 .bars { position: absolute; inset: 0; pointer-events: none; }
-.ebar { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 3px; border: 3px solid #000; border-radius: 8px; background: #fff; box-shadow: 3px 3px 0 #000; will-change: transform; }
-.ebar .ico { width: 22px; height: 22px; flex: none; }
-.ebar .ico svg { width: 100%; height: 100%; display: block; }
-.ebar .col { display: flex; flex-direction: column; gap: 3px; }
-.ebar .pips { display: flex; gap: 4px; justify-content: center; }
-.ebar .pips:empty { display: none; }
-.ebar .pips i { width: 10px; height: 10px; border: 2px solid #000; border-radius: 50%; background: #fff; }
-.ebar .pips i.on { background: #000; }
-.ebar.hot .pips i { border-color: #fff; background: #000; }
-.ebar.hot .pips i.on { background: #fff; }
-.ebar .track { position: relative; width: 120px; height: 16px; border: 2px solid #000; border-radius: 4px; background: #000; overflow: hidden; }
-/* The window sits on top of the fill and inverts it, so its stripes show before, during and after. */
-.ebar .win { position: absolute; z-index: 1; mix-blend-mode: difference; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(-45deg, #fff 0 3px, #000 3px 7px); border-left: 2px solid #fff; border-right: 2px solid #fff; }
-.ebar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
-/* In the window: the whole bar inverts and shakes, "now!" */
-.ebar.hot { background: #000; border-color: #fff; box-shadow: 3px 3px 0 #fff; animation: hot .12s linear infinite alternate; }
-.ebar.hot .track { border-color: #fff; }
-.ebar.hot .ico svg path:first-child { fill: #000; stroke: #fff; }
-/* Staggered: the whole bar inverts, so "hit her now" reads at a glance. */
-.ebar.staggered { background: #000; border-color: #fff; box-shadow: 3px 3px 0 #fff; }
-.ebar.staggered .track { border-color: #fff; }
-.ebar.staggered .pips i { border-color: #fff; }
-.ebar.staggered .pips i.on { background: #fff; }
-@keyframes hot { from { margin-left: -1px; } to { margin-left: 1px; } }
-.ebar.stun .win { display: none; }
-.ebar.stun .fill { background: repeating-linear-gradient(90deg, #fff 0 4px, #000 4px 6px); }
-.ebar .dir { font-family: Bangers, Impact, sans-serif; font-size: 18px; color: #000; line-height: 1; }
-.ebar.hot .dir { color: #fff; }
-.ebar .dir:empty { display: none; }
+.ftag { position: absolute; left: 0; top: 0; display: grid; gap: 3px; justify-items: center; padding: 4px 8px 5px; border: 3px solid #000; border-radius: 8px; background: #fff; color: #000; box-shadow: 3px 3px 0 #000; will-change: transform; }
+.ftag[hidden] { display: none; }
+.ftag.clickable { pointer-events: auto; cursor: pointer; }
+.ftag .nm { font-size: 18px; }
+.ftag .bar { width: 110px; height: 10px; margin: 0; border-color: #000; border-radius: 5px; }
+.ftag .bar i { background: #000; transition: none; }
+.ftag .bar.atb { height: 7px; }
+.ftag .bar.atb i { background: repeating-linear-gradient(90deg, #000 0 5px, #555 5px 7px); }
+.ftag .aim { position: absolute; bottom: -30px; font-family: Bangers, Impact, sans-serif; font-size: 26px; color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; visibility: hidden; animation: aim .5s ease-in-out infinite alternate; }
+.ftag.target { background: #000; color: #fff; border-color: #fff; box-shadow: 3px 3px 0 #fff; }
+.ftag.target .bar { border-color: #fff; }
+.ftag.target .bar i { background: #fff; }
+.ftag.target .aim { visibility: visible; }
+@keyframes aim { from { transform: translateY(0); } to { transform: translateY(5px); } }
+
+/* The timeline along the top: who acts next, left to right. */
+.tl { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 5px 8px; border: 3px solid #000; border-radius: 10px; background: #fff; color: #000; box-shadow: 4px 4px 0 #000; }
+.fighting .tl { display: flex; }
+.tl .lbl { font-family: Bangers, Impact, sans-serif; font-size: 18px; margin-right: 2px; }
+.tl .chip { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 2px solid #000; border-radius: 6px; background: #aaa; overflow: hidden; font-family: Bangers, Impact, sans-serif; font-size: 16px; }
+.tl .chip img { width: 100%; height: 100%; object-fit: cover; object-position: center 8%; }
+.tl .chip b { position: absolute; right: 2px; bottom: 0; font-weight: 400; font-size: 16px; color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; }
+.tl .chip.you { background: #000; color: #fff; }
+.tl .chip.now { outline: 3px solid #000; outline-offset: 2px; }
+
+/* The command menu: Attack, Defend, Flee; Back while picking who to hit. */
+.fmenu { position: absolute; z-index: 2; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 4px solid #000; border-radius: 12px; background: #fff; color: #000; box-shadow: 6px 6px 0 #000; }
+.fmenu[hidden] { display: none; }
+.fprompt { font-size: 15px; color: #555; }
+.fmenu button { min-width: 160px; min-height: 40px; padding: 2px 12px; border: 3px solid #000; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; text-align: left; }
+.fmenu button.sel, .fmenu button:hover { background: #000; color: #fff; }
+.fmenu button:focus-visible { outline: 3px solid #555; outline-offset: 2px; }
+.fmenu .back { display: none; }
+.fmenu[data-step='target'] button[data-cmd] { display: none; }
+.fmenu[data-step='target'] .back { display: block; }
+
+/* Your turn gauge, under your morale: shown only in a fight, and inverted when full. */
+.hud .bar.atb { display: none; height: 9px; }
+.fighting .hud .bar.atb { display: block; }
+.hud .bar.atb i { transition: none; background: repeating-linear-gradient(90deg, #fff 0 5px, #aaa 5px 7px); }
+.hud .bar.atb.full i { background: #fff; }
+.fighting .comp, .fighting .pad { display: none; }
 
 /* Comic words: STAGGERED!, KICK!, DODGE! */
 .pop { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; padding: 2px 16px; border: 4px solid #000; border-radius: 10px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 40px; letter-spacing: .05em; white-space: nowrap; box-shadow: 5px 5px 0 #000; }
 .pop.on { opacity: 1; transform: translate(-50%, -50%) rotate(-4deg); animation: pop .8s ease-out forwards; }
 @keyframes pop { 0% { opacity: 1; transform: translate(-50%, -50%) scale(.6) rotate(-4deg); } 15% { transform: translate(-50%, -50%) scale(1.1) rotate(-4deg); } 30% { transform: translate(-50%, -50%) scale(1) rotate(-4deg); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1) rotate(-4deg); } }
 
-.pad .b { font-size: 16px; }
-.map-open .kick, .map-open .bars, .map-open .blockpop, .map-open .hint { display: none; }
-
-/* Key helper along the bottom of the view: what F and Space do right now. */
-.hint { position: absolute; z-index: 1; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 22px; padding: 6px 14px; border: 3px solid #000; border-radius: 10px; background: #000b; color: #fff; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; white-space: nowrap; pointer-events: none; }
-.hint[hidden] { display: none; }
-.hint kbd { display: inline-block; min-width: 30px; margin-right: 6px; padding: 0 6px; border: 2px solid #fff; border-radius: 6px; background: #000; color: #fff; font: inherit; font-size: 18px; text-align: center; }
-/* A staggered enemy in front stands out: inverted to white. */
-.hint .off { opacity: .35; }
-.hint.hot { background: #fff; color: #000; box-shadow: 4px 4px 0 #000; }
-.hint.hot kbd { border-color: #000; background: #000; color: #fff; }
-@media (pointer: coarse) { .hint { display: none; } }
-
-/* "Parry! (2/3)": rises over the sword and fades. */
-.blockpop { position: absolute; z-index: 2; right: max(6%, 8px); bottom: 24cqw; opacity: 0; pointer-events: none; padding: 2px 10px; border: 3px solid #000; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 24px; letter-spacing: .04em; white-space: nowrap; box-shadow: 3px 3px 0 #000; transform: rotate(-3deg); }
-.blockpop.on { opacity: 1; animation: blockpop 1.1s ease-out forwards; }
-@keyframes blockpop { 0% { opacity: 1; transform: translateY(12px) scale(.7) rotate(-3deg); } 15% { transform: translateY(0) scale(1.08) rotate(-3deg); } 25% { transform: translateY(0) scale(1) rotate(-3deg); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) rotate(-3deg); } }
-@media (pointer: coarse) { .blockpop { font-size: 20px; } }
+.map-open .bars { display: none; }
 
 /* Damage numbers over enemies: white on a hit, big on a staggered enemy. */
 .dmgs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }

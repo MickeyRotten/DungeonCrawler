@@ -17,7 +17,11 @@ export function renderHud(s: GameState) {
     .slice(0, 5)
     .map((t) => `<li>${escape(t)}</li>`)
     .join('');
-  $('sword').style.opacity = s.attackCd > 0 ? '0.7' : '1';
+  const fighting = s.mode === 'fight';
+  document.body.classList.toggle('fighting', fighting);
+  $('keys').textContent = fighting
+    ? 'W/S pick · F choose · A/D who to hit · Esc back · or click'
+    : 'W/S move · A/D strafe · Q/E turn · M map · bump to talk or fight';
 
   const dlg = $('dlg');
   dlg.classList.toggle('on', s.dialogue.length > 0);
@@ -132,38 +136,6 @@ function show(el: HTMLElement, text: string, ms: number) {
   el.classList.add('on');
   clearTimeout(timers.get(el));
   timers.set(el, window.setTimeout(() => el.classList.remove('on'), ms));
-}
-
-/** "Parry! (2/3)" rising over the sword: how many parries she has taken toward a stagger. */
-export function parryPrompt(pips: number, of: number) {
-  show($('blockpop'), `Parry! (${pips}/${of})`, 1100);
-}
-
-/**
- * The key helper at the bottom of the view: attack and kick, or, with a staggered enemy in
- * front, a reminder that both are big now.
- */
-export function renderHint(s: GameState, staggered: boolean) {
-  const el = $('hint');
-  const text = staggered
-    ? '<span><kbd>F</kbd>Attack ×3!</span><span><kbd>Space</kbd>Kick!</span>'
-    : '<span><kbd>F</kbd>Attack</span><span><kbd>Space</kbd>Kick</span>';
-  const hide = s.mode !== 'walk' || s.dialogue.length > 0 || s.over !== null;
-  if (el.hidden !== hide) el.hidden = hide;
-  if (el.dataset.t !== text) {
-    el.dataset.t = text;
-    el.innerHTML = text;
-    el.classList.toggle('hot', staggered);
-  }
-}
-
-/** Kick the enemy back: a boot thrusts up from the bottom of the view and drops away. */
-export function kick() {
-  const k = $('kick');
-  k.classList.remove('on');
-  void k.getBoundingClientRect();
-  k.classList.add('on');
-  setTimeout(() => k.classList.remove('on'), 260);
 }
 
 export function swing() {

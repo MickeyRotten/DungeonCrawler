@@ -7,7 +7,6 @@ import { TILESET_DATA, TILE_SLOTS, defaultTileset, type TileSlot } from '../data
 import { cellUV } from './atlas';
 import { BREATH_GLSL, BREATH_UNIFORMS, Jiggle, MAX_AREAS, breathAt, tuningOf } from './breath';
 import type { BreathTuning } from '../data/data';
-import type { GameState } from '../game/game';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor, stairsWay } from '../world/level';
 
 const EYE = 0.5;
@@ -335,7 +334,8 @@ export class View {
 
   // ---------- frame ----------
 
-  frame(dt: number, now: number, state: GameState) {
+  /** Draw a frame, with `entities` (the map's, or the enemies in a fight) where they stand. */
+  frame(dt: number, now: number, entities: Entity[]) {
     if (this.anim) {
       const a = this.anim;
       a.t += dt;
@@ -359,7 +359,7 @@ export class View {
     this.camera.position.set(this.pose.x, EYE, this.pose.z);
     this.camera.rotation.set(0, this.pose.yaw, 0);
 
-    for (const e of state.entities) {
+    for (const e of entities) {
       const s = this.sprites.get(e.id);
       if (!s) continue;
       const k = Math.min(1, dt * 14);

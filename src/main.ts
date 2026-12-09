@@ -3,10 +3,11 @@
 import { Game } from './game/game';
 import { blockErrors, firstFloor, parseLevel, type Level } from './world/level';
 import { View } from './render/view';
-import { renderBars } from './ui/bars';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
-import { flash, kick, parryPrompt, pop, renderHint, renderHud, showEnd, swing } from './ui/hud';
+import { flash, pop, renderHud, showEnd, swing } from './ui/hud';
+import { fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
+import { FIGHT_PLAYER, fightRoom, foeEntities } from './game/fight';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
 
@@ -56,43 +57,34 @@ const game: Game = new Game(floors[startFloor], {
     const p = game.player;
     view.moveTo(p.x, p.z, game.s.yaw, 165, { d, amt });
   },
-  swung: swing,
-  enemyStruck: (id, how, damage) => {
+  // ---- fights ----
+  fightStarted: () => showFight(),
+  fightEnded: (end) => {
+    // A lost fight stays on screen under the end screen.
+    if (end === 'lost') return;
+    showFloor();
+    flash(true);
+  },
+  struck: (id, damage) => {
+    swing();
     view.strike(id);
-    slash(view, id, how);
-    damageNumber(view, id, damage, how);
+    slash(view, id, 'hit');
+    damageNumber(view, id, damage, 'hit');
   },
-  parried: (id, pips, of, staggered) => {
-    view.strike(id, 0.4);
-    parryPrompt(pips, of);
-    if (staggered) pop('Staggered!');
-  },
-  dodged: () => pop('Dodge!'),
-  kicked: (id, how, damage) => {
-    kick();
-    if (id === null) return;
-    if (damage > 0) damageNumber(view, id, damage, how === 'flySlam' ? 'staggered' : 'hit');
-    if (how === 'still') pop("Won't budge!");
-    else pop(how === 'slam' ? 'Stunned!' : how === 'flySlam' ? 'Crash!' : 'Kick!');
-    if (how === 'slam' || how === 'flySlam') view.strike(id);
-  },
-  crashed: (id, damage) => {
-    view.strike(id);
-    damageNumber(view, id, damage, 'staggered');
-  },
-  enemyAttacked: (id, dx, dz) => {
-    view.lunge(id, dx, dz);
+  attacked: (id, _damage, defended) => {
+    // She lunges at the player (who stands south of the enemies), and the screen flashes.
+    view.lunge(id, 0, 1);
     setTimeout(() => {
-      if (game.s.over) return;
       flash();
-      // Recoil away from the attacker, unless the camera is already moving.
-      const d = [0, 1, 2, 3].find((i) => [0, 1, 0, -1][i] === dx && [-1, 0, 1, 0][i] === dz);
-      if (!view.busy && d !== undefined && game.s.mode === 'walk') {
-        const p = game.player;
-        view.moveTo(p.x, p.z, game.s.yaw, 180, { d: d as 0 | 1 | 2 | 3, amt: 0.07 });
-      }
+      if (defended) pop('Guarded!');
     }, 120);
   },
+  routed: () => {
+    const f = game.s.fight;
+    if (f) view.syncSprites(foeEntities(f));
+  },
+  defended: () => pop('Defend!'),
+  fled: (ok) => pop(ok ? 'Got away!' : 'No escape!'),
   entitiesChanged: () => view.syncSprites(game.s.entities),
   vanished: () => flash(true),
   ended: (win) => setTimeout(() => showEnd(win), win ? 250 : 500),
@@ -102,6 +94,20 @@ const game: Game = new Game(floors[startFloor], {
     flash(true);
   },
 }, { floors, start: startFloor });
+
+/** Builds the fight room (in this floor's tileset) with the enemies across the far side. */
+function showFight() {
+  const f = game.s.fight!;
+  queued = null;
+  resetFightUi();
+  view.buildWorld(fightRoom(game.s.level.tileset), []);
+  view.clearSprites();
+  view.syncSprites(foeEntities(f));
+  // Stand a little back from the middle of the near row, to see the whole room.
+  view.snap(FIGHT_PLAYER.x, FIGHT_PLAYER.z + 0.3, 0);
+  flash(true);
+  renderHud(game.s);
+}
 
 /** Builds the view for the floor the player is on. */
 function showFloor() {
@@ -137,9 +143,7 @@ function act(k: string) {
     if (k === 'r') start();
     return;
   }
-  // Fighting keys act at once, even mid-step: a parry or a kick must never wait.
-  if (k === 'f' && s.mode === 'walk') return game.attack();
-  if (k === 'b' && s.mode === 'walk') return game.kick();
+  if (s.fight) return fightKey(s.fight, k);
   if (view.busy) {
     queued = k;
     return;
@@ -168,7 +172,7 @@ addEventListener('keydown', (ev) => {
   }
   if (!k) return;
   ev.preventDefault();
-  if ((k === 'b' || k === 'f') && ev.repeat) return; // holding a key doesn't keep swinging or kicking
+  if (ev.repeat && game.s.fight) return; // holding a key doesn't race through the menu
   act(k);
 });
 
@@ -181,20 +185,17 @@ for (const id of ['pad', 'mapbar']) {
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));
 document.getElementById('again')!.addEventListener('click', start);
 
-const bars = document.getElementById('bars')!;
+wireFightUi(() => game.s.fight);
+
 let last = 0;
 function frame(ts: number) {
   const dt = Math.min(0.05, (ts - (last || ts)) / 1000);
   last = ts;
   const wasBusy = view.busy;
   game.tick(dt);
-  view.frame(dt, ts, game.s);
-  const sword = document.getElementById('sword')!;
-  sword.style.opacity = game.s.attackCd > 0 ? '0.7' : '1';
-  const staggered = game.staggeredAhead;
-  sword.classList.toggle('big', staggered);
-  renderBars(game.s, view, bars);
-  renderHint(game.s, staggered);
+  const f = game.s.fight;
+  view.frame(dt, ts, f ? foeEntities(f) : game.s.entities);
+  if (f) renderFight(f, view);
   renderDamage(view, ts);
   renderSlash(view, ts);
   if (wasBusy && !view.busy && queued) {
