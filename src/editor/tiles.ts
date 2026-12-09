@@ -75,7 +75,6 @@ function form() {
       },
       onError: say,
     });
-    pick.el.classList.toggle('repeat', slot.repeat);
     return el('div', { className: 'tilecard' }, el('h3', { textContent: slot.label }), pick.el, el('small', { textContent: slot.help }));
   });
   const atlas = el('img', { className: 'atlas', alt: 'This tileset’s atlas', src: t.atlas });

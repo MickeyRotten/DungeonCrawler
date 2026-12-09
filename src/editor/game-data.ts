@@ -8,8 +8,9 @@
 export * from '../data/data';
 export { blockDefProblems, blockTiles, distinctTurns, makeBlocks, makeThings, readBlock, rowsToTiles, thingByChar, tilesToRows, turnTiles, type BlockPiece, type Thing } from '../world/catalog';
 export { atlasLayout, composeAtlas } from '../render/atlas';
-export { BLOCK, blockProblems, firstFloor, formatLevel, isExitKind, parseLevel, stairsFoot, stairsWay, type Climb, type Dir, type Exit } from '../world/level';
+export { BLOCK, DEFAULT_LIGHT, DEFAULT_VISIBILITY, blockProblems, firstFloor, formatLevel, isExitKind, parseLevel, stairsFoot, stairsWay, type Climb, type Dir, type Exit, type Light } from '../world/level';
+export { lampsOf, tileLight, toSrgb, linearColor } from '../world/lighting';
 
 if (import.meta.hot) {
-  import.meta.hot.accept(['../data/data', '../world/catalog', '../world/level', '../render/atlas'], () => {});
+  import.meta.hot.accept(['../data/data', '../world/catalog', '../world/level', '../world/lighting', '../render/atlas'], () => {});
 }

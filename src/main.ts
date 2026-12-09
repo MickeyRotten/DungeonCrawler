@@ -100,7 +100,7 @@ function showFight() {
   const f = game.s.fight!;
   queued = null;
   resetFightUi();
-  view.buildWorld(fightRoom(game.s.level.tileset), []);
+  view.buildWorld(fightRoom(game.s.level.tileset, game.s.level.ambient, game.s.level.visibility), []);
   view.clearSprites();
   view.setSpriteScale(FIGHT_SCALE);
   view.syncSprites(foeEntities(f));

@@ -6,7 +6,7 @@
 // new enemy made on the Enemies page is in the palette at once.
 
 import { blockCanvas } from './forms';
-import { BLOCK, blockProblems, blockTiles, defaultTileset, distinctTurns, firstFloor, formatLevel, isExitKind, parseLevel, readBlock, stairsFoot, stairsWay, thingByChar, turnTiles, type BlockPiece, type Climb, type Dir, type Exit, type Thing } from './game-data';
+import { BLOCK, DEFAULT_LIGHT, DEFAULT_VISIBILITY, blockProblems, blockTiles, defaultTileset, distinctTurns, firstFloor, formatLevel, isExitKind, lampsOf, parseLevel, readBlock, stairsFoot, stairsWay, thingByChar, tileLight, toSrgb, linearColor, turnTiles, type BlockPiece, type Climb, type Dir, type Exit, type Light, type Thing } from './game-data';
 import { PLAYTEST_KEY } from './playtest';
 import { blocks, live, onChange, say, spriteOf, things, unsavedData, saveAllData } from './store';
 
@@ -24,6 +24,11 @@ interface Doc {
   tileset: string;
   /** Which way each staircase up climbs. */
   climbs: Climb[];
+  /** How bright it is with no light on it, 0–1. */
+  ambient: number;
+  /** On a dark level: how many tiles away an unlit place fades to black. */
+  visibility: number;
+  lights: Light[];
 }
 
 let doc: Doc = blank(8, 6);
@@ -43,6 +48,9 @@ function blank(bw: number, bh: number): Doc {
     exits: [],
     tileset: '',
     climbs: [],
+    ambient: 1,
+    visibility: DEFAULT_VISIBILITY,
+    lights: [],
   };
 }
 
@@ -55,13 +63,14 @@ function fromText(text: string): Doc {
     Array.from({ length: w }, (_, x) => (x < lvl.width && z < lvl.height && lvl.floor[z * lvl.width + x] ? '.' : '#')),
   );
   for (const e of lvl.entities) rows[e.z][e.x] = things().find((t) => t.kind === e.kind)!.char;
-  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits, tileset: lvl.tileset, climbs: lvl.climbs };
+  return { name: lvl.name, facing: lvl.facing, notes: lvl.notes, rows, exits: lvl.exits, tileset: lvl.tileset, climbs: lvl.climbs, ambient: lvl.ambient, visibility: lvl.visibility, lights: lvl.lights };
 }
 
-/** A level as file text. Links from tiles that no longer have stairs are dropped. */
+/** A level as file text. Links from tiles that no longer have stairs are dropped, and lights over walls. */
 const docText = (d: Doc) =>
   formatLevel(d.name, d.facing, d.rows.map((r) => r.join('')), d.notes, d.exits.filter((e) => isStairs(d.rows[e.z]?.[e.x])), d.tileset,
-    d.climbs.filter((c) => d.rows[c.z]?.[c.x] === STAIRS_UP));
+    d.climbs.filter((c) => d.rows[c.z]?.[c.x] === STAIRS_UP),
+    { ambient: d.ambient ?? 1, visibility: d.visibility ?? DEFAULT_VISIBILITY, lights: (d.lights ?? []).filter((l) => !isWall(d.rows[l.z]?.[l.x] ?? '#')) });
 /** A level being edited, as the game's stairs helpers read it. */
 const asLevel = (d: Doc) => ({ width: d.rows[0].length, height: d.rows.length, floor: d.rows.flat().map((c) => !isWall(c)), climbs: d.climbs });
 /** The way the stairs on a tile go (stairs up: the way they climb). */
@@ -108,7 +117,7 @@ function redo() {
 
 // ---- Tools ------------------------------------------------------------------------------
 
-type Tool = { kind: 'block'; piece: BlockPiece } | { kind: 'thing'; thing: Thing };
+type Tool = { kind: 'block'; piece: BlockPiece } | { kind: 'thing'; thing: Thing } | { kind: 'light' };
 let tool: Tool = { kind: 'block', piece: blocks().find((b) => b.id === 'straight') ?? blocks()[0] };
 /** Quarter turns clockwise for the block being placed. */
 let turns = 0;
@@ -149,6 +158,13 @@ function placeThing(x: number, z: number, thing: Thing): string | null {
 
 /** Right click: take a thing away, or else turn the block a quarter. */
 function altAction(x: number, z: number) {
+  if (tool.kind === 'light') {
+    if (lightOn(x, z)) {
+      remember();
+      removeLight(x, z);
+    }
+    return;
+  }
   const ch = doc.rows[z][x];
   if (thingByChar(ch, things())) {
     remember();
@@ -275,7 +291,7 @@ function draw() {
   for (let z = 0; z < h; z++) {
     for (let x = 0; x < w; x++) {
       const ch = doc.rows[z][x];
-      ctx.fillStyle = isWall(ch) ? '#151515' : '#e8e8e8';
+      ctx.fillStyle = isWall(ch) ? '#151515' : shade(x, z);
       ctx.fillRect(x * ts, z * ts, ts, ts);
       const thing = thingByChar(ch, things());
       if (thing) drawThing(ctx, thing, x * ts, z * ts, ts, thing.char === STAIRS_UP ? wayOf(doc, x, z) : doc.facing);
@@ -315,6 +331,8 @@ function draw() {
     ctx.setLineDash([]);
   }
 
+  drawLights();
+
   // Blocks with a problem get a red frame.
   ctx.strokeStyle = '#ff5b5b';
   ctx.lineWidth = 3;
@@ -341,6 +359,12 @@ function draw() {
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.strokeRect(bx * BLOCK * ts + 1, bz * BLOCK * ts + 1, BLOCK * ts - 2, BLOCK * ts - 2);
+    } else if (tool.kind === 'light') {
+      if (!lightOn(hover.x, hover.z)) drawLight(hover.x, hover.z, lightColor(), lightRadius(), true);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = isWall(doc.rows[hover.z][hover.x]) ? '#ff5b5b' : '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hover.x * ts + 1, hover.z * ts + 1, ts - 2, ts - 2);
     } else {
       drawThing(ctx, tool.thing, hover.x * ts, hover.z * ts, ts, tool.thing.char === STAIRS_UP ? stairsWay({ ...asLevel(doc), climbs: [] }, hover.x, hover.z) : doc.facing);
       ctx.globalAlpha = 1;
@@ -436,6 +460,7 @@ function panels() {
     };
     thingBox.append(b);
   }
+  $('light-tool').setAttribute('aria-pressed', String(tool.kind === 'light'));
   $<HTMLButtonElement>('turn').disabled = tool.kind !== 'block' || distinctTurns(tool.piece) === 1;
   const facing = $('facing');
   facing.replaceChildren();
@@ -464,6 +489,13 @@ function fields() {
   sets.replaceChildren(...Object.entries(live.tilesets).map(([id, t]) => new Option(t.name || id, id)));
   if (doc.tileset && !live.tilesets[doc.tileset]) sets.append(new Option(`${doc.tileset} (missing)`, doc.tileset));
   sets.value = doc.tileset || defaultTileset(live.tilesets);
+  $<HTMLInputElement>('ambient').value = String(doc.ambient);
+  $('ambient-val').textContent = doc.ambient >= 1 ? '1 (no darkness)' : String(doc.ambient);
+  doc.visibility ??= DEFAULT_VISIBILITY;
+  $<HTMLInputElement>('visibility').value = String(doc.visibility);
+  $('visibility-val').textContent = `${doc.visibility} tiles`;
+  $('visibility-row').hidden = doc.ambient >= 1;
+  lightPanel();
 }
 
 function refresh() {
@@ -502,6 +534,22 @@ let painting = false;
 let changedThisStroke = false;
 
 function paint(at: { x: number; z: number }) {
+  if (tool.kind === 'light') {
+    if (changedThisStroke) return;
+    changedThisStroke = true;
+    if (lightOn(at.x, at.z)) {
+      pickLight(at.x, at.z);
+      return;
+    }
+    if (isWall(doc.rows[at.z][at.x])) {
+      say('A light needs a floor tile.');
+      return;
+    }
+    remember();
+    doc.lights = [...doc.lights, { x: at.x, z: at.z, color: lightColor(), radius: lightRadius() }];
+    pickLight(at.x, at.z);
+    return;
+  }
   if (tool.kind === 'block') {
     const bx = Math.floor(at.x / BLOCK);
     const bz = Math.floor(at.z / BLOCK);
@@ -551,7 +599,7 @@ canvas.addEventListener('pointermove', (ev) => {
   hover = at;
   showCoords(ev, at);
   // Only things you can have many of are painted by dragging.
-  if (painting && at && (tool.kind === 'block' || !tool.thing.once)) paint(at);
+  if (painting && at && (tool.kind === 'block' || (tool.kind === 'thing' && !tool.thing.once))) paint(at);
   draw();
 });
 canvas.addEventListener('pointerup', () => (painting = false));
@@ -569,6 +617,8 @@ function showCoords(ev: PointerEvent | null, at: { x: number; z: number } | null
     return;
   }
   let text = `${at.x + 1}, ${at.z + 1}`;
+  const light = lightOn(at.x, at.z);
+  if (light) text += ` · light ${light.color}, reaches ${light.radius}`;
   if (isStairs(doc.rows[at.z][at.x])) {
     const link = doc.exits.find((e) => e.x === at.x && e.z === at.z);
     text += link ? ` → ${link.to} ${link.tx + 1}, ${link.tz + 1}` : doc.rows[at.z][at.x] === STAIRS_DOWN ? ' → out (ends the game)' : ' → nowhere';
@@ -596,6 +646,11 @@ window.addEventListener('keydown', (ev) => {
   } else if (mod && ev.key.toLowerCase() === 's') {
     ev.preventDefault();
     void save();
+  } else if (!typing && (ev.key === 'Delete' || ev.key === 'Backspace') && pickedLight && lightOn(pickedLight.x, pickedLight.z)) {
+    ev.preventDefault();
+    remember();
+    removeLight(pickedLight.x, pickedLight.z);
+    refresh();
   } else if (!typing && !mod && ev.key.toLowerCase() === 'r') {
     turn(ev.shiftKey ? -1 : 1);
   }
@@ -621,6 +676,142 @@ $<HTMLInputElement>('file').addEventListener('change', (ev) => {
   fields();
 });
 $('turn').onclick = () => turn(1);
+
+// ---- Lights -----------------------------------------------------------------------------
+
+/** The light picked on the map, to change its colour and reach. */
+let pickedLight: { x: number; z: number } | null = null;
+
+const lightOn = (x: number, z: number) => doc.lights.find((l) => l.x === x && l.z === z);
+const lightColor = () => $<HTMLInputElement>('light-color').value || DEFAULT_LIGHT.color;
+const lightRadius = () => Math.max(1, Math.min(12, Number($<HTMLInputElement>('light-radius').value) || DEFAULT_LIGHT.radius));
+
+function removeLight(x: number, z: number) {
+  doc.lights = doc.lights.filter((l) => !(l.x === x && l.z === z));
+  if (pickedLight?.x === x && pickedLight.z === z) pickedLight = null;
+}
+
+function pickLight(x: number, z: number) {
+  pickedLight = { x, z };
+  const l = lightOn(x, z)!;
+  $<HTMLInputElement>('light-color').value = l.color;
+  $<HTMLInputElement>('light-radius').value = String(l.radius);
+  refresh();
+}
+
+/** The Lights box: which light is picked. */
+function lightPanel() {
+  const l = pickedLight && lightOn(pickedLight.x, pickedLight.z);
+  if (!l) pickedLight = null;
+  $('light-picked').hidden = !l;
+  $('light-remove').hidden = !l;
+  if (l) $('light-picked').textContent = `Light at ${l.x + 1}, ${l.z + 1}: colour and reach change it.`;
+}
+
+/** Colour or reach changed: the picked light takes it (new lights will too). */
+function lightInput() {
+  const l = pickedLight && lightOn(pickedLight.x, pickedLight.z);
+  if (!l) return draw();
+  const color = lightColor();
+  const radius = lightRadius();
+  if (l.color === color && l.radius === radius) return;
+  if (!lightEditing) remember();
+  lightEditing = true;
+  doc.lights = doc.lights.map((o) => (o === l ? { ...o, color, radius } : o));
+  draw();
+}
+/** True while one drag of a colour or slider is going on, so it is undone in one go. */
+let lightEditing = false;
+for (const id of ['light-color', 'light-radius']) {
+  $(id).addEventListener('input', lightInput);
+  $(id).addEventListener('change', () => (lightEditing = false));
+}
+$('light-tool').onclick = () => {
+  tool = { kind: 'light' };
+  panels();
+  draw();
+};
+$('light-remove').onclick = () => {
+  if (!pickedLight) return;
+  remember();
+  removeLight(pickedLight.x, pickedLight.z);
+  refresh();
+};
+$('light-show').addEventListener('change', () => draw());
+$<HTMLInputElement>('ambient').addEventListener('input', (ev) => {
+  const v = Number((ev.target as HTMLInputElement).value);
+  if (v === doc.ambient) return;
+  if (!lightEditing) remember();
+  lightEditing = true;
+  doc.ambient = v;
+  fields();
+  draw();
+});
+$('ambient').addEventListener('change', () => (lightEditing = false));
+$<HTMLInputElement>('visibility').addEventListener('input', (ev) => {
+  const v = Number((ev.target as HTMLInputElement).value);
+  if (v === doc.visibility) return;
+  if (!lightEditing) remember();
+  lightEditing = true;
+  doc.visibility = v;
+  fields();
+});
+$('visibility').addEventListener('change', () => (lightEditing = false));
+
+/** How each floor tile is lit, worked out again only when the map or its lights change. */
+let shadeKey = '';
+let shades = new Map<string, string>();
+const FLOOR_LINEAR = linearColor('#e8e8e8');
+
+/** The colour a floor tile is drawn: plain, or lit as in the game when Show lighting is on. */
+function shade(x: number, z: number): string {
+  if (!$<HTMLInputElement>('light-show').checked || (doc.ambient >= 1 && !doc.lights.length)) return '#e8e8e8';
+  const key = JSON.stringify([doc.ambient, doc.lights, doc.rows.length, doc.rows[0].length]) + doc.rows.map((r) => r.join('')).join('');
+  if (key !== shadeKey) {
+    shadeKey = key;
+    shades = new Map();
+    const level = { ...asLevel(doc), ambient: doc.ambient };
+    const lamps = lampsOf(doc.lights);
+    for (let tz = 0; tz < H(); tz++) {
+      for (let tx = 0; tx < W(); tx++) {
+        if (isWall(doc.rows[tz][tx])) continue;
+        const l = tileLight(level, lamps, tx, tz);
+        const [r, g, b] = toSrgb([FLOOR_LINEAR[0] * l[0], FLOOR_LINEAR[1] * l[1], FLOOR_LINEAR[2] * l[2]]);
+        shades.set(`${tx},${tz}`, `rgb(${r},${g},${b})`);
+      }
+    }
+  }
+  return shades.get(`${x},${z}`) ?? '#e8e8e8';
+}
+
+/** A light on the map: a dot of its colour, with its reach drawn round the picked one. */
+function drawLight(x: number, z: number, color: string, radius: number, ring: boolean) {
+  const cx = (x + 0.5) * ts;
+  const cy = (z + 0.5) * ts;
+  if (ring) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * ts, 0, Math.PI * 2);
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(4, ts * 0.22), 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
+}
+
+function drawLights() {
+  for (const l of doc.lights) {
+    if (isWall(doc.rows[l.z]?.[l.x] ?? '#')) continue;
+    drawLight(l.x, l.z, l.color, l.radius, pickedLight?.x === l.x && pickedLight.z === l.z);
+  }
+}
 
 /** File names the dev server will save: letters, digits, - and _, ending in .txt. */
 function cleanFileName(name: string): string {

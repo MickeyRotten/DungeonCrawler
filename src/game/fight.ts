@@ -223,9 +223,10 @@ export class Fight {
 /**
  * The room a fight happens in: a 3 × 3 floor with walls all round, in the tileset of the
  * floor the player is on. The player stands at the back middle facing north; the enemies
- * stand across the far side, on their spots (left, middle, right).
+ * stand across the far side, on their spots (left, middle, right). On a dark floor
+ * (`ambient` below 1) it is as dark, with a plain light over the middle so the enemies show.
  */
-export function fightRoom(tileset: string): Level {
+export function fightRoom(tileset: string, ambient = 1, visibility = 3): Level {
   const width = 5;
   const height = 5;
   const floor = Array.from({ length: width * height }, (_, i) => {
@@ -233,7 +234,8 @@ export function fightRoom(tileset: string): Level {
     const z = Math.floor(i / width);
     return x >= 1 && x <= 3 && z >= 1 && z <= 3;
   });
-  return { name: 'Fight', facing: 0, tileset, width, height, floor, entities: [], notes: [], exits: [], climbs: [] };
+  return { name: 'Fight', facing: 0, tileset, width, height, floor, entities: [], notes: [], exits: [], climbs: [],
+    ambient, visibility, lights: ambient < 1 ? [{ x: 2, z: 2, color: '#ffe4c0', radius: 4 }] : [] };
 }
 
 /** In a fight the enemies are drawn this many times their size, to fill the view. */

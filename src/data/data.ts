@@ -111,11 +111,11 @@ export interface BlockDef {
  * door, say) is added here, and every tileset gets a slot for it.
  */
 export const TILE_SLOTS = [
-  { key: 'wall', label: 'Wall', help: 'Covers one side of a wall tile. Shown once per tile.', repeat: false },
-  { key: 'floor', label: 'Floor', help: 'Stretches over 3 × 3 floor tiles, then repeats. The preview shows it twice each way.', repeat: true },
-  { key: 'ceiling', label: 'Ceiling', help: 'Stretches over 3 × 3 tiles, then repeats. The preview shows it twice each way.', repeat: true },
-  { key: 'stairsDown', label: 'Stairs down', help: 'Drawn on the floor tile of stairs down, seen from above. The top of the picture is the far end: it is turned so you walk in from the bottom.', repeat: false },
-  { key: 'steps', label: 'Steps', help: 'Covers the steps of stairs up: their tops, fronts and sides. The steps rise into a dark hole in the ceiling.', repeat: false },
+  { key: 'wall', label: 'Wall', help: 'Covers one side of a wall tile. Shown once per tile.' },
+  { key: 'floor', label: 'Floor', help: 'One picture per floor tile, repeated on every tile.' },
+  { key: 'ceiling', label: 'Ceiling', help: 'One picture per tile, repeated on every tile.' },
+  { key: 'stairsDown', label: 'Stairs down', help: 'Drawn on the floor tile of stairs down, seen from above. The top of the picture is the far end: it is turned so you walk in from the bottom.' },
+  { key: 'steps', label: 'Steps', help: 'Covers the steps of stairs up: their tops, fronts and sides. The steps rise into a dark hole in the ceiling.' },
 ] as const;
 export type TileSlot = (typeof TILE_SLOTS)[number]['key'];
 

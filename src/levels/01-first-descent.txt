@@ -1,12 +1,17 @@
 name: The First Descent
 facing: S
 ; A maze of 3 x 3 blocks, generated (seed 3) and then left as plain text to edit by hand.
+ambient: 0.05
+visibility: 1.5
+light: 11,2 #ff6040 4
+light: 14,11 #40c0ff 4
+light: 20,17 #60ff90 3
 map:
 ########################
-#@##S.....G.....S...##S#
+#@##G...............##.#
 #V#####.###########.##.#
 #.#####.#######...#.##.#
-#......G##........#G...#
+#.......##........#....#
 ##########.##.#...####.#
 ##########.##.########.#
 #>##.......##.......##.#
