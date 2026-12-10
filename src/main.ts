@@ -10,6 +10,7 @@ import { fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
 import { FIGHT_PLAYER, FIGHT_SCALE, fightRoom, foeEntities } from './game/fight';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
+import { RETRO_DEFAULT } from './render/crt/settings';
 
 // Varena's name and picture in the dialogue box come from the data (src/data/npcs.json).
 const dlgImg = document.querySelector<HTMLImageElement>('#dlg img')!;
@@ -48,6 +49,26 @@ for (const [file, text] of Object.entries(texts)) {
 const view = new View(document.getElementById('gl') as HTMLCanvasElement, document.getElementById('view')!);
 let queued: string | null = null;
 
+// The retro look (the PS1's 3D on a CRT): C, or the CRT button on a touch screen, switches it.
+// The choice is remembered.
+const RETRO_KEY = 'crawler-retro';
+function setRetro(on: boolean) {
+  view.setRetro(on);
+  document.body.classList.toggle('retro', on);
+  try {
+    localStorage.setItem(RETRO_KEY, on ? '1' : '0');
+  } catch {
+    // Can't remember it (private browsing): it's still switched for now.
+  }
+}
+let savedRetro: string | null = null;
+try {
+  savedRetro = localStorage.getItem(RETRO_KEY);
+} catch {
+  // Nothing remembered.
+}
+setRetro(savedRetro === null ? RETRO_DEFAULT : savedRetro === '1');
+
 const game: Game = new Game(floors[startFloor], {
   moved: () => {
     const p = game.player;
@@ -74,6 +95,8 @@ const game: Game = new Game(floors[startFloor], {
     // She lunges at the player (who stands south of the enemies), and the screen flashes.
     view.lunge(id, 0, 1);
     setTimeout(() => {
+      // The blow knocks the picture about (with the retro look on, the TV's signal tears).
+      if (view.retro) view.crt.kick(defended ? 0.35 : 0.7);
       flash();
       if (defended) pop('Guarded!');
     }, 120);
@@ -166,6 +189,11 @@ const KEYS: Record<string, string> = {
 
 addEventListener('keydown', (ev) => {
   if ((ev.target as HTMLElement).closest?.('button') && (ev.key === 'Enter' || ev.key === ' ')) return;
+  if (ev.key.toLowerCase() === 'c' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    ev.preventDefault();
+    setRetro(!view.retro);
+    return;
+  }
   const k = KEYS[ev.key.toLowerCase()];
   if (game.s.dialogue.length) {
     ev.preventDefault();
@@ -181,7 +209,8 @@ addEventListener('keydown', (ev) => {
 for (const id of ['pad', 'mapbar']) {
   document.getElementById(id)!.addEventListener('click', (ev) => {
     const b = (ev.target as HTMLElement).closest('button');
-    if (b?.dataset.k) act(b.dataset.k);
+    if (b?.dataset.k === 'crt') setRetro(!view.retro);
+    else if (b?.dataset.k) act(b.dataset.k);
   });
 }
 document.getElementById('dlg')!.addEventListener('click', () => act('any'));

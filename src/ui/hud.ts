@@ -20,8 +20,8 @@ export function renderHud(s: GameState) {
   const fighting = s.mode === 'fight';
   document.body.classList.toggle('fighting', fighting);
   $('keys').textContent = fighting
-    ? 'W/S pick · F choose · A/D who to hit · Esc back · or click'
-    : 'W/S move · A/D strafe · Q/E turn · M map · bump to talk or fight';
+    ? 'W/S pick · F choose · A/D who to hit · Esc back · or click · C retro look'
+    : 'W/S move · A/D strafe · Q/E turn · M map · bump to talk or fight · C retro look';
 
   const dlg = $('dlg');
   dlg.classList.toggle('on', s.dialogue.length > 0);

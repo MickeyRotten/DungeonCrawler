@@ -1,5 +1,7 @@
 // The 3D view: first-person stone corridors with paper-doll sprites.
 // It reads the game state and never changes it.
+// With the retro look on (setRetro), the 3D is drawn the PS1's way (ps1.ts) on a small
+// "virtual screen", which a simulated CRT (crt/) then turns into what reaches the real screen.
 
 import * as THREE from 'three';
 import { SPRITES } from '../game/content';
@@ -9,6 +11,9 @@ import { BREATH_GLSL, BREATH_UNIFORMS, Jiggle, MAX_AREAS, breathAt, tuningOf } f
 import type { BreathTuning } from '../data/data';
 import { DX, DZ, type Dir, type Entity, type Level, isFloor, stairsWay } from '../world/level';
 import { lampsOf, lightAt, tileLight, type Lamp, type RGB } from '../world/lighting';
+import { Crt } from './crt/crt';
+import { PICTURE_HEIGHT, PS1 } from './crt/settings';
+import { ps1, snapping } from './ps1';
 
 const EYE = 0.5;
 const FOV = 72;
@@ -55,6 +60,11 @@ const WORLD_FOG = /* glsl */ `
 /** Stairs up: this many steps across the tile, each this high, so the top ones go past the ceiling. */
 const STEPS = 6;
 const STEP_RISE = 1.3 / STEPS;
+/**
+ * Faces are built from pieces at most this big (in tiles), so the PS1's swimming textures
+ * (see ps1.ts) bend gently instead of tearing across a whole wall.
+ */
+const PIECE = 0.25;
 
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
 
@@ -113,9 +123,17 @@ export class View {
   /** While set, every other sprite is dimmed: the one being aimed at. */
   private highlighted: number | null = null;
   private pose = { x: 0, z: 0, yaw: 0 };
+  /** The CRT the retro look is shown through, and the virtual screen the 3D is drawn on for it. */
+  readonly crt: Crt;
+  private picture: THREE.WebGLRenderTarget;
+  private retroOn = false;
 
   constructor(canvas: HTMLCanvasElement, container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // Linear light at half-float precision, so dark corridors don't band before the tube.
+    this.picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true });
+    this.picture.texture.generateMipmaps = false;
+    this.crt = new Crt(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.scene.background = new THREE.Color(0x000000);
     this.scene.fog = new THREE.Fog(0x000000, FOG_NEAR, FOG_FAR);
@@ -139,6 +157,11 @@ export class View {
       this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      // The virtual screen: always PICTURE_HEIGHT tall, as wide as the view's shape needs.
+      const pw = Math.max(1, Math.round(PICTURE_HEIGHT * (w / h)));
+      this.picture.setSize(pw, PICTURE_HEIGHT);
+      this.crt.setSize(pw, PICTURE_HEIGHT);
+      snapping.uSnapGrid.value.set(Math.round(PS1.snapGrid * (w / h)), PS1.snapGrid);
     };
     new ResizeObserver(resize).observe(container);
     resize();
@@ -163,7 +186,9 @@ export class View {
     const v = new THREE.Vector3(s.mesh.position.x, y, s.mesh.position.z).project(this.camera);
     if (v.z > 1 || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.95) return null;
     const el = this.renderer.domElement;
-    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+    // Through the tube, the picture bulges: find where this point shows on the glass.
+    const [u, w] = this.retroOn ? this.crt.unwarp((v.x + 1) / 2, (1 - v.y) / 2) : [(v.x + 1) / 2, (1 - v.y) / 2];
+    return { x: u * el.clientWidth, y: w * el.clientHeight };
   }
 
   get busy(): boolean {
@@ -192,6 +217,8 @@ export class View {
           .replace('#include <fog_fragment>', WORLD_FOG);
       };
       m.customProgramCacheKey = () => 'lit-world';
+      ps1(m);
+      this.filterAtlas(t, false);
       this.atlases.set(path, m);
     }
     return m;
@@ -230,10 +257,23 @@ export class View {
         const l = lamps.length ? lightAt(level, lamps, { x, y, z }, tile, n) : [0, 0, 0];
         return [l[0] + level.ambient, l[1] + level.ambient, l[2] + level.ambient];
       });
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        pos.push(...c[i]);
-        uv.push(...uvs[i]);
-        col.push(...lights[i]);
+      // Cut into pieces no bigger than PIECE each way; every piece's corners take their place,
+      // picture and light from the four corners, blended.
+      const len = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const ns = Math.max(1, Math.ceil(Math.max(len(c[0], c[1]), len(c[3], c[2])) / PIECE - 1e-6));
+      const nt = Math.max(1, Math.ceil(Math.max(len(c[0], c[3]), len(c[1], c[2])) / PIECE - 1e-6));
+      const mix = (q: number[][], a: number, b: number) =>
+        q[0].map((_, k) => (q[0][k] * (1 - a) + q[1][k] * a) * (1 - b) + (q[3][k] * (1 - a) + q[2][k] * a) * b);
+      const corner = (a: number, b: number) => ({ p: mix(c, a, b), t: mix(uvs, a, b), l: mix(lights, a, b) });
+      for (let j = 0; j < nt; j++) {
+        for (let i = 0; i < ns; i++) {
+          const k = [corner(i / ns, j / nt), corner((i + 1) / ns, j / nt), corner((i + 1) / ns, (j + 1) / nt), corner(i / ns, (j + 1) / nt)];
+          for (const q of [0, 1, 2, 0, 2, 3]) {
+            pos.push(...k[q].p);
+            uv.push(...k[q].t);
+            col.push(...k[q].l);
+          }
+        }
       }
     };
     const stairsOn = (x: number, z: number) => entities.find((e) => e.x === x && e.z === z && (e.kind === 'stairs' || e.kind === 'upstairs'))?.kind;
@@ -367,6 +407,8 @@ export class View {
         };
         material.customProgramCacheKey = () => 'breath';
       }
+      // Sprites wobble with the world, but keep their pictures steady (no swimming).
+      ps1(material, false);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
       this.scene.add(mesh);
       this.sprites.set(e.id, { mesh, kind, bx: e.x, bz: e.z, shake: 0, lunge: null, breath });
@@ -420,7 +462,9 @@ export class View {
   spriteAt(x: number, y: number): number | null {
     const el = this.renderer.domElement;
     const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2), this.camera);
+    // Through the tube, a point on the glass shows a slightly different point of the picture.
+    const [u, v] = this.retroOn ? this.crt.warp(x / el.clientWidth, y / el.clientHeight) : [x / el.clientWidth, y / el.clientHeight];
+    ray.setFromCamera(new THREE.Vector2(u * 2 - 1, 1 - v * 2), this.camera);
     const hits = ray.intersectObjects([...this.sprites.values()].map((s) => s.mesh));
     if (!hits.length) return null;
     for (const [id, s] of this.sprites) if (s.mesh === hits[0].object) return id;
@@ -534,6 +578,41 @@ export class View {
       s.mesh.material.color.setRGB(lr * bright + s.shake, lg * bright + s.shake, lb * bright + s.shake);
     }
 
+    if (!this.retroOn) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.crt.update(dt);
+    this.renderer.setRenderTarget(this.picture);
     this.renderer.render(this.scene, this.camera);
+    this.crt.render(this.picture.texture);
+  }
+
+  // ---------- the retro look ----------
+
+  get retro(): boolean {
+    return this.retroOn;
+  }
+
+  /** Switch the retro look (the PS1's 3D, shown through a CRT) on or off. */
+  setRetro(on: boolean) {
+    this.retroOn = on;
+    snapping.uSnap.value = on ? PS1.snap : 0;
+    snapping.uAffine.value = on ? PS1.affine : 0;
+    for (const m of this.atlases.values()) this.filterAtlas(m.map!);
+    if (on) this.crt.clear();
+  }
+
+  /** An atlas's texels: hard squares with the retro look on (as on the PS1), smooth with it off. */
+  private filterAtlas(t: THREE.Texture, upload = true) {
+    const hard = this.retroOn;
+    const mag = hard ? THREE.NearestFilter : THREE.LinearFilter;
+    const min = hard ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
+    if (t.magFilter === mag && t.minFilter === min) return;
+    t.magFilter = mag;
+    t.minFilter = min;
+    t.generateMipmaps = !hard;
+    if (upload) t.needsUpdate = true;
   }
 }
