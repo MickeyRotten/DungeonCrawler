@@ -42,6 +42,7 @@ body { display: grid; place-items: center; }
 
 .pad { position: absolute; left: 12px; bottom: 12px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; }
 .pad button { height: 52px; border: 3px solid #000; border-radius: 10px; background: #fffd; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 20px; }
+.retro .pad button.crt { background: #000; color: #fff; border-color: #fff; }
 @media (pointer: coarse) {
   .pad { display: grid; }
   .mapbtns { display: flex; }
