@@ -6,7 +6,7 @@ import { View } from './render/view';
 import { damageNumber, renderDamage } from './ui/damage';
 import { renderSlash, slash } from './ui/slash';
 import { flash, pop, renderHud, showEnd } from './ui/hud';
-import { fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
+import { clearFightUi, fightKey, renderFight, resetFightUi, wireFightUi } from './ui/fight';
 import { FIGHT_PLAYER, FIGHT_SCALE, fightRoom, foeEntities } from './game/fight';
 import { PLAYTEST_KEY } from './editor/playtest';
 import { VARENA } from './game/content';
@@ -91,21 +91,26 @@ const game: Game = new Game(floors[startFloor], {
     slash(view, id, 'hit');
     damageNumber(view, id, damage, 'hit');
   },
-  attacked: (id, _damage, defended) => {
+  attacked: (id, damage, blocked) => {
     // She lunges at the player (who stands south of the enemies), and the screen flashes.
     view.lunge(id, 0, 1);
     setTimeout(() => {
-      // The blow knocks the picture about (with the retro look on, the TV's signal tears).
-      if (view.retro) view.crt.kick(defended ? 0.35 : 0.7);
+      // The blow knocks the picture about (with the retro look on, the TV's signal tears),
+      // less if block soaked some of it up, and not at all if block took the lot.
+      if (damage === 0) return pop('Blocked!');
+      if (view.retro) view.crt.kick(blocked ? 0.35 : 0.7);
       flash();
-      if (defended) pop('Guarded!');
+      if (blocked) pop(`${blocked} blocked`);
     }, 120);
   },
   routed: () => {
     const f = game.s.fight;
     if (f) view.syncSprites(foeEntities(f));
   },
-  defended: () => pop('Defend!'),
+  defended: (n) => pop(`Block +${n}`),
+  stunned: () => pop('Stunned!'),
+  skipped: () => pop('Seeing stars'),
+  turn: (phase) => pop(phase === 'player' ? 'Your turn' : 'Their turn'),
   fled: (ok) => pop(ok ? 'Got away!' : 'No escape!'),
   entitiesChanged: () => view.syncSprites(game.s.entities),
   vanished: () => flash(true),
@@ -136,6 +141,7 @@ function showFight() {
 function showFloor() {
   const p = game.player;
   queued = null;
+  clearFightUi();
   view.buildWorld(game.s.level, game.s.entities);
   view.clearSprites();
   view.setSpriteScale(1);
@@ -185,6 +191,7 @@ function act(k: string) {
 const KEYS: Record<string, string> = {
   w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', f: 'f', m: 'm', r: 'r', tab: 'm', escape: 'esc', enter: 'f', ' ': 'b',
   arrowup: 'w', arrowdown: 's', arrowleft: 'q', arrowright: 'e',
+  1: '1', 2: '2', 3: '3', 4: '4',
 };
 
 addEventListener('keydown', (ev) => {

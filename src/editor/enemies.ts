@@ -15,12 +15,11 @@ let saved: Record<string, EnemyDef> = structuredClone(live.enemies);
 let dirty = false;
 let selected = Object.keys(live.enemies)[0] ?? '';
 
-// The real-time fighting numbers (wind-up, parry window, pauses, stagger pips, kickable)
-// stay in enemies.json but aren't shown: fights are turn-based on this branch.
+// The old fighting numbers (speed, wind-up, parry window, pauses, stagger pips, kickable)
+// stay in enemies.json but aren't shown: fights are card fights in rounds now.
 const NUMBERS: { key: keyof typeof ENEMY_LIMITS; label: string; help: string; step: number; scale?: number }[] = [
   { key: 'morale', label: 'Morale (health)', help: 'Damage she can take in a fight before she runs away.', step: 1 },
-  { key: 'damage', label: 'Damage', help: 'Morale you lose when her attack lands (half, rounded up, if you defend).', step: 1 },
-  { key: 'speed', label: 'Speed', help: 'How fast her turn gauge fills in a fight. At 10 it fills in 4 seconds, at 20 in 2. You have 14.', step: 0.5 },
+  { key: 'damage', label: 'Damage', help: 'Morale you lose when her attack lands, each round (block soaks it up first).', step: 1 },
   { key: 'moveEvery', label: 'Step time (seconds)', help: 'Time between her steps when she chases you on the map. Lower is faster.', step: 0.05 },
 ];
 

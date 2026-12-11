@@ -69,32 +69,52 @@ body { display: grid; place-items: center; }
 .aim path { fill: #fff; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
 @keyframes aim { from { transform: translateY(-6px); } to { transform: translateY(2px); } }
 
-/* The timeline along the top: who acts next, left to right. */
-.tl { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 5px 8px; border: 3px solid #000; border-radius: 10px; background: #fff; color: #000; box-shadow: 4px 4px 0 #000; }
-.fighting .tl { display: flex; }
-.tl .lbl { font-family: Bangers, Impact, sans-serif; font-size: 18px; margin-right: 2px; }
-.tl .chip { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 2px solid #000; border-radius: 6px; background: #aaa; overflow: hidden; font-family: Bangers, Impact, sans-serif; font-size: 16px; }
-.tl .chip img { width: 100%; height: 100%; object-fit: cover; object-position: center 8%; }
-.tl .chip b { position: absolute; right: 2px; bottom: 0; font-weight: 400; font-size: 16px; color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; }
-.tl .chip.you { background: #000; color: #fff; }
-.tl .chip.now { outline: 3px solid #000; outline-offset: 2px; }
+/* The hand along the bottom: energy, the cards, End turn and Flee. Shown only in a fight;
+   dimmed while it isn't your turn. Sizes in cqw so it fits the view at any size. */
+.hand { position: absolute; z-index: 2; left: 50%; bottom: 1.6cqw; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: .6cqw; }
+.fighting .hand { display: flex; }
+.fprompt { min-height: 1.3em; margin-bottom: 1.4cqw; padding: 0 1cqw; border-radius: 6px; background: #000c; color: #fff; font-size: max(13px, 1.9cqw); }
+.fprompt:empty { visibility: hidden; }
+.hrow { display: flex; align-items: flex-end; gap: 1cqw; }
+.energy { display: grid; place-items: center; width: 8.5cqw; aspect-ratio: 1; border: .5cqw solid #000; border-radius: 50%; background: #fff; color: #000; box-shadow: .6cqw .6cqw 0 #000; font-family: Bangers, Impact, sans-serif; font-size: 3.4cqw; line-height: .9; text-align: center; }
+.energy small { display: block; font-size: 1.4cqw; letter-spacing: .05em; }
+.cards { display: flex; gap: .8cqw; }
+.card { position: relative; width: 12.5cqw; aspect-ratio: 5 / 7; display: flex; flex-direction: column; align-items: center; padding: 2.6cqw .8cqw .8cqw; border: .45cqw solid #000; border-radius: 1.2cqw; background: #fff; color: #000; box-shadow: .6cqw .6cqw 0 #000; text-align: center; transition: transform .12s, opacity .12s; }
+.card .cost { position: absolute; left: -1cqw; top: -1cqw; display: grid; place-items: center; width: 3.6cqw; aspect-ratio: 1; border: .4cqw solid #fff; border-radius: 50%; background: #000; color: #fff; font-family: Bangers, Impact, sans-serif; font-size: 2.2cqw; }
+.card .cn { font-family: Bangers, Impact, sans-serif; font-size: 2.6cqw; letter-spacing: .05em; line-height: 1; }
+.card .ct { margin-top: auto; font-size: max(11px, 1.55cqw); line-height: 1.1; color: #000; }
+.card .key { position: absolute; right: .6cqw; top: .3cqw; font-family: Bangers, Impact, sans-serif; font-size: 1.5cqw; color: #aaa; }
+.card.sel { transform: translateY(-1.6cqw); background: #000; color: #fff; border-color: #fff; outline: .4cqw solid #000; }
+.card.sel .ct { color: #fff; }
+.card.sel .cost { background: #fff; color: #000; border-color: #000; }
+.card:not(.off):hover { transform: translateY(-1.6cqw); }
+.card.off { opacity: .45; cursor: default; }
+.card:focus-visible, .turnbtns button:focus-visible { outline: 3px solid #aaa; outline-offset: 2px; }
+.turnbtns { display: flex; flex-direction: column; gap: .7cqw; }
+.turnbtns button { min-width: 11cqw; min-height: max(36px, 4.6cqw); padding: 0 1cqw; border: .45cqw solid #000; border-radius: 1cqw; background: #fff; color: #000; box-shadow: .5cqw .5cqw 0 #000; font-family: Bangers, Impact, sans-serif; font-size: max(15px, 2.2cqw); letter-spacing: .05em; }
+.turnbtns button.sel, .turnbtns button:not(.off):hover { background: #000; color: #fff; border-color: #fff; }
+.turnbtns button.off { opacity: .45; cursor: default; }
+.turnbtns .back { display: none; }
+.hand[data-step='target'] .turnbtns button[data-item] { display: none; }
+.hand[data-step='target'] .turnbtns .back { display: block; }
+.hand.wait .energy { opacity: .45; }
 
-/* The command menu: Attack, Defend, Flee; Back while picking who to hit. */
-.fmenu { position: absolute; z-index: 2; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 4px solid #000; border-radius: 12px; background: #fff; color: #000; box-shadow: 6px 6px 0 #000; }
-.fmenu[hidden] { display: none; }
-.fprompt { font-size: 15px; color: #555; }
-.fmenu button { min-width: 160px; min-height: 40px; padding: 2px 12px; border: 3px solid #000; border-radius: 8px; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 22px; letter-spacing: .05em; text-align: left; }
-.fmenu button.sel, .fmenu button:hover { background: #000; color: #fff; }
-.fmenu button:focus-visible { outline: 3px solid #555; outline-offset: 2px; }
-.fmenu .back { display: none; }
-.fmenu[data-step='target'] button[data-cmd] { display: none; }
-.fmenu[data-step='target'] .back { display: block; }
+/* Over each enemy's head: her morale as a bar with the number on it, and "Stunned" above
+   it while she is. Dimmed with her while you aim at someone else. */
+.ftags { position: absolute; inset: 0; pointer-events: none; }
+body:not(.fighting) .ftags, body:not(.fighting) .aim { display: none; }
+.ftag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: .4cqw; transition: opacity .12s; }
+.ftag[hidden] { display: none; }
+.ftag.dim { opacity: .4; }
+.fstun { display: none; padding: 0 .8cqw; border: .35cqw solid #000; border-radius: .8cqw; background: #fff; color: #000; font-family: Bangers, Impact, sans-serif; font-size: 2.2cqw; letter-spacing: .05em; box-shadow: .4cqw .4cqw 0 #000; white-space: nowrap; }
+.ftag.stunned .fstun { display: block; }
+.fhp { position: relative; width: 10cqw; height: 2.6cqw; border: .35cqw solid #000; border-radius: 1.3cqw; background: #555; box-shadow: .4cqw .4cqw 0 #000; overflow: hidden; }
+.fhp i { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; transition: width .25s; }
+.fhp span { position: relative; display: block; text-align: center; font-family: Bangers, Impact, sans-serif; font-size: 2cqw; line-height: 1.9cqw; letter-spacing: .04em; color: #fff; -webkit-text-stroke: .35cqw #000; paint-order: stroke fill; }
 
-/* Your turn gauge, under your morale: shown only in a fight, and inverted when full. */
-.hud .bar.atb { display: none; height: 9px; }
-.fighting .hud .bar.atb { display: block; }
-.hud .bar.atb i { transition: none; background: repeating-linear-gradient(90deg, #fff 0 5px, #aaa 5px 7px); }
-.hud .bar.atb.full i { background: #fff; }
+/* Your block, beside your morale: shown only in a fight, and only when you have some. */
+.blk { display: none; margin-top: 4px; font-family: Bangers, Impact, sans-serif; font-size: 18px; letter-spacing: .05em; }
+.fighting .blk:not(:empty) { display: inline-block; padding: 0 8px; border-radius: 6px; background: #fff; color: #000; }
 .fighting .comp, .fighting .pad { display: none; }
 
 /* Comic words: STAGGERED!, KICK!, DODGE! */

@@ -70,7 +70,8 @@ export interface GameState {
 
 /**
  * What the game reports to the screen. Every method is optional. In a fight, the fight's
- * own reports (FightFeedback: struck, attacked, routed, defended, fled) come through too.
+ * own reports (FightFeedback: struck, attacked, routed, defended, stunned, skipped, fled,
+ * turn) come through too.
  */
 export interface Feedback extends Omit<FightFeedback, 'said'> {
   moved?(): void;
@@ -365,14 +366,17 @@ export class Game {
     this.say(lines[rnd(0, lines.length - 1)]);
     const s = this.s;
     const fb: FightFeedback = {
-      struck: (id, n) => this.fb.struck?.(id, n),
-      attacked: (id, n, d) => {
-        this.fb.attacked?.(id, n, d);
+      struck: (id, n, card) => this.fb.struck?.(id, n, card),
+      attacked: (id, n, blocked) => {
+        this.fb.attacked?.(id, n, blocked);
         this.fb.hudChanged?.();
       },
       routed: (id) => this.fb.routed?.(id),
-      defended: () => this.fb.defended?.(),
+      defended: (n) => this.fb.defended?.(n),
+      stunned: (id) => this.fb.stunned?.(id),
+      skipped: (id) => this.fb.skipped?.(id),
       fled: (ok) => this.fb.fled?.(ok),
+      turn: (phase) => this.fb.turn?.(phase),
       said: (line) => this.say(line),
     };
     const fight = new Fight(e.kind, rnd(1, FIGHT.maxEnemies), { get: () => s.morale, set: (v) => (s.morale = v) }, fb);

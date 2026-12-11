@@ -20,7 +20,7 @@ export function renderHud(s: GameState) {
   const fighting = s.mode === 'fight';
   document.body.classList.toggle('fighting', fighting);
   $('keys').textContent = fighting
-    ? 'W/S pick · F choose · A/D who to hit · Esc back · or click · C retro look'
+    ? 'A/D pick · 1–4 card · F play · Space end turn · Esc back · or click · C retro look'
     : 'W/S move · A/D strafe · Q/E turn · M map · bump to talk or fight · C retro look';
 
   const dlg = $('dlg');

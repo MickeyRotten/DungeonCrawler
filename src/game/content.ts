@@ -29,28 +29,55 @@ export const VARENA = NPC_DATA.varena;
 
 export const PLAYER = {
   morale: 20,
-  /** A hit in a fight: a random whole number from the first to the second. */
-  damage: [5, 8] as [number, number],
-  /** How fast the player's turn gauge fills in a fight (see EnemyDef.speed). */
-  speed: 14,
   chestHeal: 8,
 };
 
+/** What a card aims at: one enemy (you pick who), every enemy, or yourself. */
+export type CardTarget = 'one' | 'all' | 'self';
+
+export interface CardDef {
+  name: string;
+  /** Energy it takes to play. */
+  cost: number;
+  target: CardTarget;
+  /** Morale it takes off each enemy it hits. */
+  damage?: number;
+  /** Chance (0 to 1) that an enemy it hits, and who doesn't run, is stunned: she skips her next turn. */
+  stun?: number;
+  /** Block it gives the player. */
+  block?: number;
+  /** One short line on the card. */
+  text: string;
+}
+
 /**
- * Turn-based fights (ATB): everyone's turn gauge fills in real time, at their speed; when
- * it is full they act. Time keeps running while the player picks a command.
+ * The cards. For now every one of them is always in hand: there is no deck yet.
+ * Played in this order in the hand, left to right.
+ */
+export type CardId = 'stab' | 'slash' | 'kick' | 'defend';
+export const CARDS: Record<CardId, CardDef> = {
+  stab: { name: 'Stab', cost: 1, target: 'one', damage: 6, text: '6 damage to one enemy' },
+  slash: { name: 'Slash', cost: 1, target: 'all', damage: 3, text: '3 damage to every enemy' },
+  kick: { name: 'Kick', cost: 1, target: 'one', damage: 2, stun: 0.5, text: '2 damage, 50% to stun her for a round' },
+  defend: { name: 'Defend', cost: 1, target: 'self', block: 5, text: '+5 block' },
+};
+export const CARD_IDS = Object.keys(CARDS) as CardId[];
+
+/**
+ * Card fights, in rounds. On your turn you have FIGHT.energy energy to play cards with;
+ * when it runs out (or you end your turn) each enemy attacks in turn, and a new round
+ * starts. Block soaks up damage before morale does, and is gone when your next turn starts.
  */
 export const FIGHT = {
-  /** Seconds a gauge takes to fill at speed 10. */
-  turnSeconds: 4,
-  /** Seconds an action takes to play out; every gauge waits meanwhile. */
+  /** Energy at the start of each of your turns. */
+  energy: 3,
+  /** Seconds an action takes to play out; nothing else happens meanwhile. */
   actionTime: 0.8,
+  /** Seconds between your turn ending and the first enemy acting, and between rounds. */
+  turnBeat: 0.5,
   /** The most enemies in one fight: bumping one starts a fight with 1 to this many of her kind. */
   maxEnemies: 3,
-  /** How full each gauge starts: the player's, and each enemy's at random up to this. */
-  playerStart: 0.6,
-  enemyStartMax: 0.5,
-  /** Chance that Flee gets away. */
+  /** Chance that Flee gets away. If not, your turn is over. */
   fleeChance: 0.5,
   /** Seconds the enemy you fled from stands dazed on the map, so you can get away. */
   fleeDaze: 3,
@@ -78,9 +105,9 @@ export const VARENA_LINES = [
   `I'm ${VARENA.name}. Sorceress. Mostly fireballs, occasionally the intended target.`,
   "There's a staircase down somewhere in this maze, past some very rude goblins and a few clingy slimes.",
   "Walk into one, or let her catch you, and it's a fight. They never come alone: up to three of a kind.",
-  'Watch the bars. Everyone acts when their gauge fills, the quick ones more often. The strip at the top shows who goes next.',
-  'When yours fills, pick: Attack (then who), Defend to take half damage until your next turn, or Flee if it looks grim.',
-  "Don't dawdle: they don't wait for you to make up your mind.",
+  'Fights go in rounds. On your turn you get 3 energy, and every card costs 1: Stab one of them, Slash the lot, Kick to knock one silly, or Defend.',
+  "Block from Defend soaks up their blows before they get to you, but it's gone by your next turn. Flee if it looks grim.",
+  'Once your energy runs out, they all have a go at you. Then it starts over.',
   "Lost? Press M for a map of everywhere you've been. Right, I have a fireball to misfire. Good luck!",
 ];
 
@@ -89,11 +116,14 @@ export const TEXT = {
   wall: 'You bump into the wall. It does not budge.',
   chest: (n: number) => `You open the chest: a flask of liquid courage! (+${n} morale)`,
   fightStart: (name: string, n: number) => (n === 1 ? `A ${name.toLowerCase()} squares up to you!` : `${n} ${name.toLowerCase()}s jump you!`),
-  playerHit: (name: string, n: number) => `You hit ${name} for ${n}.`,
-  enemyHit: (name: string, n: number, defended: boolean) => (defended ? `${name} hits your guard for ${n}.` : `${name} hits you for ${n}.`),
-  defend: 'You raise your guard.',
+  playerHit: (card: string, name: string, n: number) => `${card}! You hit ${name} for ${n}.`,
+  enemyHit: (name: string, n: number, blocked: number) =>
+    blocked === 0 ? `${name} hits you for ${n}.` : n === 0 ? `${name} hits your guard: all ${blocked} blocked.` : `${name} hits you for ${n} (${blocked} blocked).`,
+  defend: (n: number, total: number) => `You raise your guard: +${n} block (${total}).`,
+  stunned: (name: string) => `${name} reels, stunned!`,
+  skips: (name: string) => `${name} is still seeing stars and loses her turn.`,
   fleeOk: 'You turn tail and run. Nobody saw that.',
-  fleeFail: "You try to slip away, but they're having none of it.",
+  fleeFail: "You try to slip away, but they're having none of it. Your turn is over.",
   routed: (name: string) => `${name} loses her nerve and runs off!`,
   won: (name: string) => `The ${name.toLowerCase()}s are routed. The corridor is yours.`,
   varenaGone: `${VARENA.name} snaps her fingers and vanishes in a flash. A smell of singed eyebrows lingers.`,

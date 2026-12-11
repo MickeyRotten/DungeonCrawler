@@ -63,12 +63,9 @@ export interface EnemyDef {
   breath?: BreathDef;
   /** The enemy's health: at 0 she loses her nerve and runs. */
   morale: number;
-  /** Morale the player loses when her attack lands (half, rounded up, if the player defends). */
+  /** Morale the player loses when her attack lands, once a round (the player's block soaks it up first). */
   damage: number;
-  /**
-   * How fast her turn gauge fills in a fight: at 10 it fills in FIGHT.turnSeconds, at 20
-   * twice as fast. Higher acts more often.
-   */
+  /** Unused: how fast her turn gauge filled in the old ATB fights. Kept in the file. */
   speed: number;
   /** Seconds her wind-up takes: the attack bar fills in this time, then the blow lands. */
   attackTime: number;

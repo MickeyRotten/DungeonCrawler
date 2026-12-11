@@ -1,11 +1,12 @@
-// A turn-based fight (ATB): the player against 1 to FIGHT.maxEnemies enemies of one kind.
-// Everyone's turn gauge fills in real time at their speed; an enemy whose gauge fills
-// attacks at once, and a player whose gauge fills picks Attack, Defend or Flee. Time keeps
-// running while the player chooses. While an action plays out, every gauge waits; a
-// command chosen meanwhile is carried out as soon as it is over.
+// A card fight, in rounds: the player against 1 to FIGHT.maxEnemies enemies of one kind.
+// On the player's turn she has FIGHT.energy energy and plays cards (see CARDS in content.ts)
+// until it runs out, or she ends her turn or tries to flee. Then each enemy in turn attacks,
+// unless she is stunned, and a new round starts. Block soaks up damage before morale does
+// and is gone when the player's next turn starts.
+// Each action takes a moment to play out; a card chosen meanwhile is played right after.
 // No drawing happens here: the fight tells its listener what happened.
 
-import { ENEMIES, FIGHT, PLAYER, TEXT } from './content';
+import { CARDS, CARD_IDS, ENEMIES, FIGHT, TEXT, type CardId } from './content';
 import type { Entity, Level } from '../world/level';
 
 /** An enemy in the fight. `id` is her sprite's id in the fight scene. */
@@ -16,47 +17,56 @@ export interface Foe {
   name: string;
   morale: number;
   maxMorale: number;
-  /** Her turn gauge, 0 to 1. */
-  gauge: number;
+  /** Stunned: she skips her next turn. */
+  stunned: boolean;
   /** Which of the three spots across the room she stands on: 0 left, 1 middle, 2 right. */
   spot: number;
 }
 
 export type FightEnd = 'won' | 'lost' | 'fled';
 
-/** Who takes a turn, in the timeline: the player, or an enemy by id. */
-export type Turn = { who: 'player' } | { who: 'foe'; id: number };
+/** Whose turn it is: the player's, or the enemies'. */
+export type Phase = 'player' | 'enemies';
 
 /** What the fight reports. Every method is optional. */
 export interface FightFeedback {
-  /** The player hit an enemy. */
-  struck?(id: number, damage: number): void;
-  /** An enemy hit the player (for less if the player was defending). */
-  attacked?(id: number, damage: number, defended: boolean): void;
+  /** The player hit an enemy with a card. */
+  struck?(id: number, damage: number, card: CardId): void;
+  /** An enemy hit the player: `damage` got through to morale, `blocked` was soaked up by block. */
+  attacked?(id: number, damage: number, blocked: number): void;
   /** An enemy at 0 morale ran off. */
   routed?(id: number): void;
-  defended?(): void;
+  /** The player played Defend (or another card that gives block). */
+  defended?(block: number): void;
+  /** An enemy was stunned by a kick. */
+  stunned?(id: number): void;
+  /** A stunned enemy lost her turn. */
+  skipped?(id: number): void;
   /** The player tried to flee: away, or caught. */
   fled?(ok: boolean): void;
+  /** A new turn: the player's (a new round) or the enemies'. */
+  turn?(phase: Phase): void;
   /** Something happened worth a line in the log. */
   said?(line: string): void;
 }
 
-const rnd = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
-/** Seconds to fill a gauge at this speed. */
-const fillTime = (speed: number) => (FIGHT.turnSeconds * 10) / speed;
 /** The first sprite id in the fight scene, clear of every id on a map. */
 export const FOE_ID_BASE = 100000;
 
 export class Fight {
   foes: Foe[];
-  playerGauge = FIGHT.playerStart;
-  /** True from choosing Defend until the player's next turn comes round. */
-  defending = false;
-  /** Seconds left of the action playing out now; every gauge waits meanwhile. */
+  phase: Phase = 'player';
+  /** Starts at 1: the first round. */
+  round = 1;
+  energy = FIGHT.energy;
+  /** Damage soaked up before morale; gone when the player's next turn starts. */
+  block = 0;
+  /** Seconds left of the action playing out now; nothing else happens meanwhile. */
   busy = 0;
   /** A command the player chose while an action was playing out: done when it ends. */
   pending: (() => void) | null = null;
+  /** The enemies (by id) still to act this enemies' turn, in order. */
+  private toAct: number[] = [];
   over: FightEnd | null = null;
   readonly kind: string;
 
@@ -80,14 +90,23 @@ export class Fight {
       name: n === 1 ? def.name : `${def.name} ${'ABC'[i]}`,
       morale: def.morale,
       maxMorale: def.morale,
-      gauge: Math.random() * FIGHT.enemyStartMax,
+      stunned: false,
       spot,
     }));
   }
 
-  /** The player's gauge is full and she hasn't chosen yet: she is choosing what to do. */
+  /** It is the player's turn and she hasn't queued a command: she is choosing what to do. */
   get ready(): boolean {
-    return this.over === null && this.playerGauge >= 1 && this.pending === null;
+    return this.over === null && this.phase === 'player' && this.pending === null;
+  }
+
+  /** The player can play this card now (or as soon as the action playing out is over). */
+  canPlay(card: CardId): boolean {
+    return this.ready && this.energy >= CARDS[card].cost;
+  }
+
+  foe(id: number): Foe | undefined {
+    return this.foes.find((f) => f.id === id);
   }
 
   /** Do the player's command now, or as soon as the action playing out is over. */
@@ -96,11 +115,7 @@ export class Fight {
     else command();
   }
 
-  foe(id: number): Foe | undefined {
-    return this.foes.find((f) => f.id === id);
-  }
-
-  /** Time passes: gauges fill, and an enemy whose gauge is full attacks. */
+  /** Time passes: actions play out, and on the enemies' turn they act one after another. */
   tick(dt: number) {
     if (this.over) return;
     if (this.busy > 0) {
@@ -113,75 +128,105 @@ export class Fight {
       command();
       return;
     }
-    if (this.playerGauge < 1) {
-      this.playerGauge = Math.min(1, this.playerGauge + dt / fillTime(PLAYER.speed));
-      // The player's turn has come round: her guard drops.
-      if (this.playerGauge >= 1) this.defending = false;
+    if (this.phase === 'player') {
+      // Nothing left to play: the turn ends by itself.
+      if (!CARD_IDS.some((c) => CARDS[c].cost <= this.energy)) this.enemiesTurn();
+      return;
     }
-    const def = ENEMIES[this.kind];
-    for (const f of this.foes) {
-      f.gauge = Math.min(1, f.gauge + dt / fillTime(def.speed));
-      if (f.gauge >= 1) {
-        this.enemyAttack(f);
-        return; // one action at a time
-      }
+    const id = this.toAct.shift();
+    if (id === undefined) return this.newRound();
+    const f = this.foe(id);
+    if (!f) return; // she ran off: the next one
+    if (f.stunned) {
+      f.stunned = false;
+      this.busy = FIGHT.actionTime / 2;
+      this.fb.skipped?.(f.id);
+      this.fb.said?.(TEXT.skips(f.name));
+      return;
     }
+    this.enemyAttack(f);
+  }
+
+  private enemiesTurn(beat = FIGHT.turnBeat) {
+    this.phase = 'enemies';
+    this.toAct = this.foes.map((f) => f.id);
+    this.busy = beat;
+    this.fb.turn?.('enemies');
+  }
+
+  private newRound() {
+    this.phase = 'player';
+    this.round++;
+    this.energy = FIGHT.energy;
+    this.block = 0;
+    this.busy = FIGHT.turnBeat;
+    this.fb.turn?.('player');
   }
 
   private enemyAttack(f: Foe) {
     const def = ENEMIES[f.kind];
-    f.gauge = 0;
     this.busy = FIGHT.actionTime;
-    const dmg = this.defending ? Math.ceil(def.damage / 2) : def.damage;
+    const blocked = Math.min(this.block, def.damage);
+    this.block -= blocked;
+    const dmg = def.damage - blocked;
     const left = Math.max(0, this.morale.get() - dmg);
     this.morale.set(left);
-    this.fb.attacked?.(f.id, dmg, this.defending);
-    this.fb.said?.(TEXT.enemyHit(f.name, dmg, this.defending));
+    this.fb.attacked?.(f.id, dmg, blocked);
+    this.fb.said?.(TEXT.enemyHit(f.name, dmg, blocked));
     if (left <= 0) this.over = 'lost';
   }
 
-  /** The player's turn is spent: her gauge empties and the action plays out. */
-  private spend(seconds = FIGHT.actionTime) {
-    this.playerGauge = 0;
-    this.busy = seconds;
+  /**
+   * Play a card. A card aimed at one enemy needs `target`, her id (with one enemy left it
+   * may be left out). Does nothing unless it is the player's turn and she has the energy.
+   */
+  play(card: CardId, target?: number) {
+    if (!this.canPlay(card)) return;
+    const def = CARDS[card];
+    if (def.target === 'one') {
+      target ??= this.foes.length === 1 ? this.foes[0].id : undefined;
+      if (target === undefined || !this.foe(target)) return;
+    }
+    this.act(() => this.resolve(card, target));
   }
 
-  /** Attack the enemy with this id. Does nothing unless it is the player's turn. */
-  attack(id: number) {
-    if (!this.ready || !this.foe(id)) return;
-    this.act(() => this.hit(id));
-  }
-
-  private hit(id: number) {
-    // She may have run off while the command waited: hit the next one instead.
-    const f = this.foe(id) ?? this.foes[0];
-    if (!f) return;
-    this.spend();
-    const dmg = rnd(...PLAYER.damage);
-    f.morale = Math.max(0, f.morale - dmg);
-    this.fb.struck?.(f.id, dmg);
-    this.fb.said?.(TEXT.playerHit(f.name, dmg));
-    if (f.morale > 0) return;
-    this.foes = this.foes.filter((q) => q !== f);
-    this.fb.routed?.(f.id);
-    this.fb.said?.(TEXT.routed(f.name));
+  private resolve(card: CardId, target?: number) {
+    const def = CARDS[card];
+    if (this.energy < def.cost) return;
+    this.energy -= def.cost;
+    this.busy = def.target === 'self' ? FIGHT.actionTime / 2 : FIGHT.actionTime;
+    if (def.block) {
+      this.block += def.block;
+      this.fb.defended?.(def.block);
+      this.fb.said?.(TEXT.defend(def.block, this.block));
+    }
+    if (!def.damage) return;
+    // Aimed at one: she may have run off while the card waited, so the next one instead.
+    const hit = def.target === 'all' ? [...this.foes] : [this.foe(target!) ?? this.foes[0]].filter(Boolean);
+    for (const f of hit) {
+      f.morale = Math.max(0, f.morale - def.damage);
+      this.fb.struck?.(f.id, def.damage, card);
+      this.fb.said?.(TEXT.playerHit(def.name, f.name, def.damage));
+      if (f.morale <= 0) {
+        this.foes = this.foes.filter((q) => q !== f);
+        this.fb.routed?.(f.id);
+        this.fb.said?.(TEXT.routed(f.name));
+      } else if (def.stun && Math.random() < def.stun) {
+        f.stunned = true;
+        this.fb.stunned?.(f.id);
+        this.fb.said?.(TEXT.stunned(f.name));
+      }
+    }
     if (this.foes.length === 0) this.over = 'won';
   }
 
-  /** Take half damage (rounded up) until the player's next turn. */
-  defend() {
+  /** End the turn now, with energy left over. */
+  endTurn() {
     if (!this.ready) return;
-    this.act(() => this.guard());
+    this.act(() => this.enemiesTurn());
   }
 
-  private guard() {
-    this.spend(FIGHT.actionTime / 2);
-    this.defending = true;
-    this.fb.defended?.();
-    this.fb.said?.(TEXT.defend);
-  }
-
-  /** Try to run: FIGHT.fleeChance to get away, otherwise the turn is lost. */
+  /** Try to run: FIGHT.fleeChance to get away, otherwise the turn is over. */
   flee() {
     if (!this.ready) return;
     this.act(() => this.run());
@@ -189,32 +234,10 @@ export class Fight {
 
   private run() {
     const ok = Math.random() < FIGHT.fleeChance;
-    this.spend();
     this.fb.fled?.(ok);
     this.fb.said?.(ok ? TEXT.fleeOk : TEXT.fleeFail);
     if (ok) this.over = 'fled';
-  }
-
-  /**
-   * The next `n` turns, in order, if nobody's speed changes: each gauge fills from where it
-   * is now and then again and again. A player who is choosing now comes first.
-   */
-  timeline(n = 8): Turn[] {
-    const def = ENEMIES[this.kind];
-    const queue: { at: number; turn: Turn; every: number }[] = [];
-    const pFill = fillTime(PLAYER.speed);
-    queue.push({ at: (1 - this.playerGauge) * pFill, turn: { who: 'player' }, every: pFill });
-    const eFill = fillTime(def.speed);
-    for (const f of this.foes) queue.push({ at: (1 - f.gauge) * eFill, turn: { who: 'foe', id: f.id }, every: eFill });
-    const out: Turn[] = [];
-    while (out.length < n && queue.length) {
-      // Ties go to the player, then to the enemies left to right.
-      queue.sort((a, b) => a.at - b.at || (a.turn.who === 'player' ? -1 : b.turn.who === 'player' ? 1 : 0));
-      const next = queue[0];
-      out.push(next.turn);
-      next.at += next.every;
-    }
-    return out;
+    else this.enemiesTurn(FIGHT.actionTime);
   }
 }
 
