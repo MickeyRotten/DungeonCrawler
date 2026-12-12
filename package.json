@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "editor": "vite --open /editor.html",
+    "battle": "vite --open /battle.html",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vitest run && tsc --noEmit && vite build",
