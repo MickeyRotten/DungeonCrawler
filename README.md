@@ -28,6 +28,7 @@ browser with TypeScript, three.js and Vite. The full design lives in the design 
 - `src/levels/` – level files, one per floor, drawn as text (see the top of `src/world/level.ts` for the format). The game starts on the first file in name order (`01-…`), which needs a player start. Lines like `exit: 2,8 to 02-the-depths.txt 2,2` say where stairs lead (tiles counted from 1, across then down), and lines like `climb: 2,2 N` say which way stairs up climb.
 - `tools/maze.mjs` – makes a new maze level to start from.
 - `public/img/` – images copied from the prototype. `public/tilesets/` – the tileset atlases the editor makes (don't edit them by hand). `reference/prototype.html` is the original prototype, kept for reference.
+- `battle.html`, `src/battle/` – the monster battle prototype (see `npm run battle` below).
 - `tests/` – automatic checks, including that every part of the level can be reached.
 
 ## Commands
@@ -81,6 +82,12 @@ Starts the same dev server and opens the editor (http://localhost:5173/editor.ht
 **Tiles:** tilesets. Each level picks one. Pick a tileset on the left to change its name and its pictures for walls, floor, ceiling, stairs down (drawn on the stairs' floor tile, turned so you walk in from its bottom edge) and the steps of stairs up (the floor and ceiling previews show the picture repeated, as in the game). `public/img/stairs-down.jpg` is a stand-in until there's proper art. New tileset starts as a copy of the one selected; Delete only works once no level uses it. Save tilesets writes `src/data/tilesets.json` and, for each tileset whose pictures changed (or whose atlas is out of date, say after a new kind of tile is added), makes its **atlas**: all its pictures in one image in `public/tilesets/`, which the game draws with. The page shows the atlas. Levels that name no tileset use the first one.
 
 **Pictures:** each picture box lists the pictures in `public/img`, or Upload… copies one from your computer into `public/img` (it never replaces a picture already there). Enemies and people look best as PNGs with a see-through background.
+
+```bash
+npm run battle
+```
+
+Opens the **monster battle prototype** (http://localhost:5173/battle.html), a try-out of a different kind of fight, apart from the game. Your goblin stands in the foreground, seen from behind, against a wild enemy across the fight room (a random one that isn't a goblin; `?foe=goblin` picks one). It uses the game's 3D, retro look (C), breathing, slashes and damage numbers. Each turn you pick one thing and the enemy picks one: **Fight** (four moves, each with a set number of uses), **Bag** (Liquid Courage, +10 morale), **Talk** (she answers with one of her lines and may be flustered: her attack drops) or **Run** (always works if you're faster, half the time if not). Items, talking and running go first; otherwise the faster fighter moves first. Moves hit, miss, or raise or lower attack, guard or speed by stages (shown as ▲ and ▼ by the name). Arrows or WASD move round the menu, Enter, F or Space picks, Esc goes back; a key or click hurries the text along. The numbers, moves and lines are in `src/battle/content.ts` (the back view picture is there too, as `BACK_SPRITES`), the rules in `src/battle/battle.ts` and the page in `src/battle/main.ts`. It only runs with the dev server for now.
 
 ```bash
 npm run build

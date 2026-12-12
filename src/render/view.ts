@@ -123,6 +123,8 @@ export class View {
   /** While set, every other sprite is dimmed: the one being aimed at. */
   private highlighted: number | null = null;
   private pose = { x: 0, z: 0, yaw: 0 };
+  /** How far the camera looks down, in radians (0: straight ahead, as in the corridors). */
+  pitch = 0;
   /** The CRT the retro look is shown through, and the virtual screen the 3D is drawn on for it. */
   readonly crt: Crt;
   private picture: THREE.WebGLRenderTarget;
@@ -544,7 +546,7 @@ export class View {
       }
     }
     this.camera.position.set(this.pose.x, EYE, this.pose.z);
-    this.camera.rotation.set(0, this.pose.yaw, 0);
+    this.camera.rotation.set(-this.pitch, this.pose.yaw, 0, 'YXZ');
 
     for (const e of entities) {
       const s = this.sprites.get(e.id);

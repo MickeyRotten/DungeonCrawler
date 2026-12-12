@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monster battle (prototype)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/battle/battle.css" />
+  </head>
+  <body>
+    <div class="app">
+      <div class="view" id="view">
+        <canvas id="gl" aria-label="The battle"></canvas>
+        <div class="dmgs" id="dmgs" aria-hidden="true"></div>
+
+        <div class="binfo foe" id="foe-info" hidden>
+          <div class="bhead"><b class="bname"></b><span class="bstages"></span></div>
+          <div class="mbar"><i></i></div>
+        </div>
+        <div class="binfo you" id="you-info" hidden>
+          <div class="bhead"><b class="bname"></b><span class="bstages"></span></div>
+          <div class="mbar"><i></i></div>
+          <div class="bnum"></div>
+        </div>
+
+        <div class="tbox" id="tbox">
+          <div class="msg" id="msg" aria-live="polite"></div>
+          <div class="menu" id="menu"></div>
+          <div class="more" id="more" aria-hidden="true">▼</div>
+        </div>
+
+        <div class="pop" id="pop" aria-live="polite"></div>
+        <div class="flash" id="flash"></div>
+        <button class="crtbtn" id="crt" title="Retro look on or off (C)">CRT</button>
+
+        <div class="over" id="over">
+          <div><h2 id="otitle"></h2><p id="otext"></p><button class="btn" id="again">Fight again</button></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/battle/main.ts"></script>
+  </body>
+</html>
